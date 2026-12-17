@@ -15,6 +15,11 @@ export const RESIDENT_TOOL_KEYS = [
   "listMailboxes",
   "aggregateInbox",
   "searchMail",
+  "listEmails",
+  "getEmail",
+  "archiveEmail",
+  "deleteEmails",
+  "createDraft",
   "listCalendars",
   "listDrives",
 ] as const satisfies readonly ToolKey[];
