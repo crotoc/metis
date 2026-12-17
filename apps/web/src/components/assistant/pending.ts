@@ -25,6 +25,10 @@ export function setPendingMessage(threadId: string, text: string, turn: Workspac
   pending = { threadId, text, turn };
 }
 
+export function hasPendingMessage(threadId: string | null): boolean {
+  return pending !== null && pending.threadId === threadId;
+}
+
 export function takePendingMessage(
   threadId: string,
 ): { text: string; turn: WorkspaceTurnEnvelope } | null {

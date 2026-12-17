@@ -257,6 +257,7 @@ async function workspaceSender(
           threadId,
           threadExists: Boolean(existing),
         },
+        new AbortController().signal,
       ),
       "workspace",
     );

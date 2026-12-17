@@ -2630,6 +2630,11 @@ export const assistantThreadIdInputSchema = workspaceScopeSchema.extend({
   threadId: z.string().min(1),
 });
 
+export const assistantActivityOutputSchema = z.object({
+  running: z.array(z.string()),
+  waiting: z.array(z.string()),
+});
+
 export const renameAssistantThreadInputSchema = workspaceScopeSchema.extend({
   threadId: z.string().min(1),
   title: z.string().min(1),

@@ -21,6 +21,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- The Workspace Assistant keeps working when you leave the page: come back to follow the answer, see in the chat list and the navigation which chats are working or need your approval, and get a notice when one finishes.
 - The Workspace Assistant deletes, archives or marks mail as read across every mailbox in one go: it fixes the exact list first, one approval card shows the real count per mailbox with the senders and subjects, and the work runs in the background with progress and a **Stop** button. **Background jobs** on the assistant page lists them.
 - While sign-up is invite only, **Dashboard → System → Instance → Sign-up** can list email addresses whose owners create their own account without an invite (`METIS_SIGNUP_ALLOWED_EMAILS` sets the starting list).
 - **Settings → AI key** lets each person run AI on their own DeepSeek, OpenAI, Anthropic or OpenRouter account. Keys are stored encrypted, checked when saved and used only for that person's requests.

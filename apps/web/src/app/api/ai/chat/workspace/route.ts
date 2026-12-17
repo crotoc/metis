@@ -1,5 +1,6 @@
 import { createUIMessageStreamResponse } from "ai";
 
+import { chatRunning, startChatRun } from "@/ai/chat-runs";
 import { parseUIMessages } from "@/ai/messages";
 import { getAppUser } from "@/auth/session";
 import { streamWorkspaceChat } from "@/mastra/chat-streams";
@@ -46,19 +47,27 @@ export async function POST(request: Request) {
   const keyless = await withoutAiKey(session.userId);
   if (keyless) return keyless;
 
-  const stream = await streamWorkspaceChat(
-    {
-      userId: session.userId,
-      workspaceId: session.workspaceId,
-      workspaceRole: session.workspaceRole,
-    },
-    request.headers,
-    {
-      messages,
-      trigger: body.trigger,
-      threadId,
-      threadExists: Boolean(existingThread),
-    },
+  const owner = { userId: session.userId, workspaceId: session.workspaceId };
+  if (chatRunning(owner, threadId)) {
+    return Response.json(
+      { error: "This chat is still working on your last message. Wait for it, or stop it first." },
+      { status: 409 },
+    );
+  }
+
+  const principal = { ...owner, workspaceRole: session.workspaceRole };
+  const stream = await startChatRun(owner, threadId, messages, (signal) =>
+    streamWorkspaceChat(
+      principal,
+      request.headers,
+      {
+        messages,
+        trigger: body.trigger,
+        threadId,
+        threadExists: Boolean(existingThread),
+      },
+      signal,
+    ),
   );
   if (!stream) {
     return Response.json({ error: "AI is turned off for this workspace" }, { status: 403 });

@@ -2,6 +2,7 @@ import "server-only";
 import { convertMessages } from "@mastra/core/agent/message-list";
 import { ORPCError } from "@orpc/server";
 
+import { chatActivity, forgetChat, runningMessages, stopChatRun } from "@/ai/chat-runs";
 import {
   assistantThreadTitle,
   createAssistantThread,
@@ -12,6 +13,7 @@ import {
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
+  assistantActivityOutputSchema,
   assistantThreadIdInputSchema,
   assistantThreadMessagesOutputSchema,
   createAssistantThreadInputSchema,
@@ -82,6 +84,12 @@ export const assistantRouter = {
       if (!appUser.workspaceId) return { messages: [] };
       await requireOwnedThread(input.threadId, appUser.userId, appUser.workspaceId);
 
+      const running = runningMessages(
+        { userId: appUser.userId, workspaceId: appUser.workspaceId },
+        input.threadId,
+      );
+      if (running) return { messages: running };
+
       const recalled = await workspaceMemory.recall({
         threadId: input.threadId,
         resourceId: appUser.userId,
@@ -90,6 +98,20 @@ export const assistantRouter = {
 
       const messages = convertMessages(recalled.messages).to("AIV6.UI");
       return { messages };
+    }),
+
+  activity: workspaceSession(workspaceScopeSchema)
+    .output(assistantActivityOutputSchema)
+    .handler(async ({ context }) =>
+      chatActivity({ userId: context.appUser.userId, workspaceId: context.appUser.workspaceId }),
+    ),
+
+  stop: workspaceSession(assistantThreadIdInputSchema)
+    .output(okOutputSchema)
+    .handler(async ({ input, context }) => {
+      const { userId, workspaceId } = context.appUser;
+      stopChatRun({ userId, workspaceId }, input.threadId);
+      return { success: true as const };
     }),
 
   renameThread: workspaceSession(renameAssistantThreadInputSchema)
@@ -135,6 +157,7 @@ export const assistantRouter = {
         throw new ORPCError("BAD_REQUEST", { message: "No active workspace" });
       }
       await requireOwnedThread(input.threadId, appUser.userId, appUser.workspaceId);
+      forgetChat({ userId: appUser.userId, workspaceId: appUser.workspaceId }, input.threadId);
       await workspaceMemory.deleteThread(input.threadId);
       return { success: true as const };
     }),

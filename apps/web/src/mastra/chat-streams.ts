@@ -186,6 +186,7 @@ export async function streamWorkspaceChat(
   },
   headers: Headers,
   turn: WorkspaceChatTurn,
+  abortSignal: AbortSignal,
 ): Promise<ChatStream | null> {
   const requestContext = await workspaceRequestContext(session, headers);
   if (!requestContext) return null;
@@ -206,6 +207,7 @@ export async function streamWorkspaceChat(
     },
     defaultOptions: {
       requestContext,
+      abortSignal,
       context: [
         { role: "system", content: snapshot },
         ...(legend ? [{ role: "system" as const, content: legend }] : []),

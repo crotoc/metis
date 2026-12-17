@@ -59,6 +59,7 @@ import {
   workspaceSettingsPath,
 } from "@/workspace/path";
 
+import { useAssistantActivity, useAssistantNotices } from "./assistant/use-assistant-activity";
 import { usePlatformPolicy } from "./platform-policy-context";
 import { accountSettingsNav } from "./settings-nav";
 import { WorkspaceRailSwitcher } from "./workspace-rail-switcher";
@@ -104,6 +105,12 @@ export function AppRail({ user, hasDashboard, source }: AppRailProps) {
     : contactsRootPath(workspaceSlug);
   const assistantHref = assistantPath(workspaceSlug);
   const workflowHref = workflowPath(workspaceSlug);
+  const activity = useAssistantActivity(workspaceSlug, aiEnabled);
+  useAssistantNotices(
+    workspaceSlug,
+    activity,
+    pathname.includes("/assistant/") ? (pathname.split("/assistant/")[1] ?? null) : null,
+  );
 
   return (
     <TooltipProvider delay={200}>
@@ -161,7 +168,17 @@ export function AppRail({ user, hasDashboard, source }: AppRailProps) {
             href={assistantHref}
             active={pathname.includes("/assistant")}
           >
-            <Sparkles className="size-4.5" strokeWidth={1.8} />
+            <span className="relative">
+              <Sparkles className="size-4.5" strokeWidth={1.8} />
+              {(activity.waiting.length > 0 || activity.running.length > 0) && (
+                <span
+                  className={cn(
+                    "absolute -top-1 -right-1 size-2 rounded-full bg-brand",
+                    activity.waiting.length === 0 && "animate-pulse",
+                  )}
+                />
+              )}
+            </span>
           </IconLink>
         )}
 

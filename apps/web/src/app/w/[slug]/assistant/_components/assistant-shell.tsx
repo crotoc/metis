@@ -24,6 +24,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@metis/ui/components/resizable";
+import { Spinner } from "@metis/ui/components/spinner";
 import { cn } from "@metis/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -34,6 +35,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  ShieldCheck,
   Sparkles,
   SquarePen,
   Trash2,
@@ -44,6 +46,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 import { toast } from "sonner";
 
+import { useAssistantActivity } from "@/components/assistant/use-assistant-activity";
 import { IconButton } from "@/components/icon-button";
 import { BackgroundJobs } from "@/components/mail-jobs/background-jobs";
 import { MobileAsideTrigger, ResponsiveAside } from "@/components/mobile-aside";
@@ -94,6 +97,7 @@ export function AssistantShell({
     () => refreshQuery(rpc.assistant.listThreads.queryKey({ input: { workspaceSlug } })),
     [workspaceSlug],
   );
+  const activity = useAssistantActivity(workspaceSlug);
   const [query, setQuery] = useState("");
   const isMobile = useIsMobile();
   const [panelCollapsed, setCollapsed] = useState(false);
@@ -254,6 +258,15 @@ export function AssistantShell({
                       <span className="flex items-center gap-1.5">
                         {t.pinned && (
                           <Pin aria-label="Pinned" className="size-3 shrink-0 text-faint" />
+                        )}
+                        {activity.running.includes(t.id) && (
+                          <Spinner aria-label="Working" className="size-3 shrink-0" />
+                        )}
+                        {activity.waiting.includes(t.id) && (
+                          <ShieldCheck
+                            aria-label="Waiting for your approval"
+                            className="size-3 shrink-0 text-brand-text"
+                          />
                         )}
                         <span className="truncate text-foreground text-sm">{t.title}</span>
                       </span>

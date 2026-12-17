@@ -2,10 +2,11 @@
 
 import { useChat } from "@ai-sdk/react";
 import { Button } from "@metis/ui/components/button";
+import { Spinner } from "@metis/ui/components/spinner";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { AlertTriangle, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { approvalsAnswered } from "@/ai/approvals";
 import { chatErrorText } from "@/ai/chat-error";
@@ -29,7 +30,13 @@ import { useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { assistantPath } from "@/workspace/path";
 
-import { setPendingMessage, takePendingDraft, takePendingMessage } from "./pending";
+import {
+  hasPendingMessage,
+  setPendingMessage,
+  takePendingDraft,
+  takePendingMessage,
+} from "./pending";
+import { useAssistantActivity } from "./use-assistant-activity";
 import { useReferencePreview } from "./use-reference-preview";
 
 function turnParts(text: string, turn: WorkspaceTurnEnvelope): UIMessage["parts"] {
@@ -47,6 +54,20 @@ const SUGGESTIONS = [
   "Find the latest contract in my drives",
 ];
 
+function Working() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="flex items-center gap-2 text-xs text-faint tabular-nums">
+      <Spinner className="size-3.5" />
+      Working… {seconds}s
+    </p>
+  );
+}
+
 export function AssistantChat({
   threadId,
   initialMessages,
@@ -63,18 +84,60 @@ export function AssistantChat({
       new DefaultChatTransport({
         api: "/api/ai/chat/workspace",
         body: threadId ? { workspaceSlug, threadId } : { workspaceSlug },
+        prepareReconnectToStreamRequest: () => ({
+          api: `/api/ai/chat/workspace/stream?${new URLSearchParams({
+            workspaceSlug,
+            threadId: threadId ?? "",
+          })}`,
+        }),
       }),
     [workspaceSlug, threadId],
   );
 
-  const { messages, sendMessage, status, error, regenerate, stop, addToolApprovalResponse } =
-    useChat({
-      transport,
-      messages: initialMessages,
-      sendAutomaticallyWhen: approvalsAnswered,
-      onError: (err) => console.error("[assistant] chat error:", err),
-    });
+  const [resume] = useState(() => threadId !== null && !hasPendingMessage(threadId));
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    clearError,
+    regenerate,
+    stop,
+    addToolApprovalResponse,
+  } = useChat({
+    ...(threadId && { id: threadId }),
+    resume,
+    transport,
+    messages: initialMessages,
+    sendAutomaticallyWhen: approvalsAnswered,
+    onError: (err) => console.error("[assistant] chat error:", err),
+  });
   const pending = pendingApproval(messages);
+
+  const busyHere = status === "submitted" || status === "streaming";
+  const activity = useAssistantActivity(workspaceSlug);
+  const runningElsewhere = threadId !== null && !busyHere && activity.running.includes(threadId);
+  const reloadMessages = useEffectEvent(async () => {
+    if (!threadId || busyHere) return;
+    try {
+      const { messages: stored } = await orpc.assistant.threadMessages({ workspaceSlug, threadId });
+      clearError();
+      setMessages(stored);
+    } catch (err) {
+      console.error("[assistant] could not reload the chat:", err);
+    }
+  });
+  const wasElsewhere = useRef(false);
+  useEffect(() => {
+    if (wasElsewhere.current && !runningElsewhere) void reloadMessages();
+    wasElsewhere.current = runningElsewhere;
+  }, [runningElsewhere]);
+
+  async function stopRun() {
+    void stop();
+    if (threadId) await orpc.assistant.stop({ workspaceSlug, threadId });
+  }
 
   const [draftReferences] = useState(() =>
     threadId ? undefined : (takePendingDraft() ?? undefined),
@@ -142,6 +205,8 @@ export function AssistantChat({
                 messages.map((message) => <AgentChatMessage key={message.id} message={message} />)
               )}
 
+              {(busyHere || runningElsewhere) && <Working key={messages.length} />}
+
               {error && (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4">
                   <div className="flex items-start gap-2">
@@ -175,10 +240,14 @@ export function AssistantChat({
                 pending={pending}
                 onApproval={addToolApprovalResponse}
                 onSend={(text) => void sendText(text)}
-                status={status}
-                onStop={stop}
+                status={runningElsewhere ? "streaming" : status}
+                onStop={() => void stopRun()}
                 footer={
-                  <span className="text-[11px] text-faint">Sensitive actions ask for approval</span>
+                  <span className="text-[11px] text-faint">
+                    {busyHere || runningElsewhere
+                      ? "You can leave this page. The assistant keeps working."
+                      : "Sensitive actions ask for approval"}
+                  </span>
                 }
               >
                 <ReferenceComposer
