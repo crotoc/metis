@@ -8,6 +8,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
+- Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
 - Gateway push needs Cloudflare Email, Resend and Amazon SES gateway releases with push; with an older gateway, its mailboxes keep being scanned as before.
 - Contains a database migration that adds a column recording whether the process that runs workflows has a spool folder.
@@ -18,6 +19,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- **Settings → AI key** lets each person run AI on their own DeepSeek, OpenAI, Anthropic or OpenRouter account. Keys are stored encrypted, checked when saved and used only for that person's requests.
+- **Dashboard → System → LLM → Others need their own key** (`METIS_LLM_REQUIRE_OWN_KEY`) keeps the server's key for the instance owner; everyone else adds their own before AI works for them.
 - On servers the `metis` CLI runs, the app serves an admin socket (`METIS_ADMIN_SOCKET`) that `metis user create` and `metis user handover` use to create accounts with an authenticator app and to hand them over to their people.
 - A handed-over account's person gets an email with a link to set their own password, valid for 7 days, and sets up two-factor authentication at their first sign-in.
 - The audit log records accounts created and handed over by the server CLI, and every mailbox, calendar, drive and address book connected or attached to a workspace, whether from the app, the assistant, MCP or the CLI.
