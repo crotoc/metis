@@ -693,7 +693,7 @@ async function assertPresent(ctx: ImapContext, refs: MessageRef[]): Promise<void
   throw new Error(
     uids.size === 1
       ? "Message not found"
-      : `${missing} of ${uids.size} messages can no longer be found in this folder`,
+      : `${missing} of ${uids.size} messages were not found in this folder`,
   );
 }
 
