@@ -73,6 +73,7 @@ type RowStatus = "running" | "approval" | "error" | "denied" | "done";
 function rowStatus(part: AnyToolPart): RowStatus {
   if (part.state === "approval-requested") return "approval";
   if (part.state === "output-denied") return "denied";
+  if (part.state === "output-available" && typeof part.output === "string") return "denied";
   if (part.state === "output-error" || getErrorText(part)) return "error";
   if (part.state === "output-available") return "done";
   return "running";
@@ -185,6 +186,10 @@ function StatusIcon({ status, icon: Icon }: { status: RowStatus; icon: LucideIco
   return <Icon className="size-3.5 shrink-0" />;
 }
 
+function deniedReason(part: AnyToolPart): string | undefined {
+  return part.state === "output-denied" ? part.approval.reason : undefined;
+}
+
 function rowText(part: AnyToolPart, copy: ToolCopy, status: RowStatus): ReactNode {
   if (status === "running") {
     if (part.state !== "approval-responded") return copy.loading;
@@ -192,7 +197,10 @@ function rowText(part: AnyToolPart, copy: ToolCopy, status: RowStatus): ReactNod
   }
   if (status === "approval") return "Waiting for your approval";
   if (status === "error") return getErrorText(part) ?? "That step didn't work";
-  if (status === "denied") return "Declined, nothing changed";
+  if (status === "denied") {
+    const reason = typeof part.output === "string" ? part.output : deniedReason(part);
+    return reason?.startsWith("Not run") ? reason : "Declined, nothing changed";
+  }
   return copy.success;
 }
 
@@ -344,4 +352,35 @@ export function pendingApproval(messages: readonly UIMessage[]): PendingApproval
         isToolUIPart(part) && part.state === "approval-requested" && !!part.approval,
     ) ?? null
   );
+}
+
+function gated(part: AnyToolPart): boolean {
+  const name = getToolName(part);
+  return isToolKey(name) && toolEntry(name).sensitive;
+}
+
+export interface ApprovalQueue {
+  position: number;
+  total: number;
+  later: string[];
+}
+
+export function approvalQueue(
+  messages: readonly UIMessage[],
+  pending: PendingApproval,
+): ApprovalQueue {
+  const last = messages.at(-1);
+  if (!last) return { position: 1, total: 1, later: [] };
+  const stepStart = last.parts.findLastIndex((part) => part.type === "step-start");
+  const calls = last.parts
+    .slice(stepStart + 1)
+    .filter(isToolUIPart)
+    .filter(gated);
+  const at = calls.findIndex((part) => part.toolCallId === pending.toolCallId);
+  if (at === -1) return { position: 1, total: 1, later: [] };
+  const later = calls
+    .slice(at + 1)
+    .filter((part) => part.state === "input-available")
+    .map((part) => part.toolCallId);
+  return { position: at + 1, total: calls.length, later };
 }

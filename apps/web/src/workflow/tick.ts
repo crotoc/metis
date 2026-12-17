@@ -1,4 +1,6 @@
 import "server-only";
+import { expireStaleApprovals } from "@/ai/approval-store";
+import { threadBusy } from "@/ai/chat-runs";
 import { getInstanceConfig } from "@/config/runtime";
 import { spoolState } from "@/drive/spool";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
@@ -290,6 +292,7 @@ export async function runWorkflowTick(opts: TickOptions = {}): Promise<TickSumma
     await finishPendingResolutions(clock());
     await renewEndpoints(clock());
     await sweepMailJobs(clock());
+    await expireStaleApprovals(clock(), threadBusy);
     sweepAutoArchive();
 
     stage = "execution";

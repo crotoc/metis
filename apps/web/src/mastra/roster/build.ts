@@ -3,6 +3,7 @@ import type { RequestContext } from "@mastra/core/request-context";
 import { createTool, type ValidationError } from "@mastra/core/tools";
 import { z } from "zod";
 
+import { runOnce } from "@/ai/approval-store";
 import { isOneOf } from "@/lib/guards";
 import { failureOutput } from "@/ops/output";
 import { type InstanceRole, meetsRequirement } from "@/types/instance-role";
@@ -131,13 +132,21 @@ export function buildTool<K extends ToolKey>(key: K, surface: Surface, platform:
   }
 
   const outputSchema: z.ZodType = z.union([entry.output, failureOutput]);
+  const gated = entry.sensitive && isOneOf(CHAT_AGENTS, surface.agent);
   return createTool({
     id: key,
     description: describeTool(key, platform),
     inputSchema,
     outputSchema,
-    requireApproval: entry.sensitive && isOneOf(CHAT_AGENTS, surface.agent),
-    execute: async (args, { requestContext }) => execute(args, requestContext),
+    requireApproval: gated,
+    execute: async (args, { requestContext, agent }) => {
+      const userId = findAgentScope(requestContext)?.ws.userId;
+      if (!gated || !userId || !agent?.toolCallId) return execute(args, requestContext);
+      return runOnce(
+        { userId, toolCallId: agent.toolCallId, toolName: key, threadId: agent.threadId },
+        () => execute(args, requestContext),
+      );
+    },
   });
 }
 

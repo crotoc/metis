@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -16,6 +17,7 @@ import type { McpCapabilityPrefs } from "@/mastra/roster/keys";
 import { MCP_PRESET_IDS } from "@/mcp/presets";
 import { DEFAULT_THEME_ID } from "@/theme/system";
 import type { ThemePalette } from "@/theme/tokens";
+import { AI_APPROVAL_STATUSES } from "@/types/ai-approval";
 import type { AnalysisResult } from "@/types/analysis";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_KINDS, AUDIT_VIAS, type AuditDetail } from "@/types/audit";
 import { SPOOL_STATES } from "@/types/drive";
@@ -534,6 +536,27 @@ export const mailJob = sqliteTable(
   (table) => [
     index("mail_job_owner_idx").on(table.userId, table.workspaceId, table.createdAt),
     index("mail_job_status_idx").on(table.status),
+  ],
+);
+
+export const aiApproval = sqliteTable(
+  "ai_approval",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => authSchemas.user.id, { onDelete: "cascade" }),
+    toolCallId: text("tool_call_id").notNull(),
+    threadId: text("thread_id"),
+    toolName: text("tool_name").notNull(),
+    status: text("status", { enum: AI_APPROVAL_STATUSES }).notNull(),
+    result: text("result", { mode: "json" }).$type<unknown>(),
+    requestedAt: timestamp("requested_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.toolCallId] }),
+    index("ai_approval_waiting_idx").on(table.status, table.requestedAt),
+    index("ai_approval_thread_idx").on(table.userId, table.threadId),
   ],
 );
 

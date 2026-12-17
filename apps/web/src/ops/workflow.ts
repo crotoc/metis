@@ -190,6 +190,29 @@ export async function resumeWorkflowRun(args: {
   return { runId: args.runId, ...result };
 }
 
+function nameOf(workflow: unknown): string | null {
+  if (typeof workflow !== "object" || workflow === null || !("name" in workflow)) return null;
+  return typeof workflow.name === "string" ? workflow.name.trim() : null;
+}
+
+export async function createWorkflowOnce(args: {
+  ctx: WorkspaceCtx;
+  workflow: unknown;
+}): Promise<OrFailure<typeof workflowWriteOutput>> {
+  const name = nameOf(args.workflow);
+  const existing = name
+    ? (await listWorkspaceWorkflows(await workspaceScope(args.ctx))).find(
+        (row) => row.name.trim() === name,
+      )
+    : undefined;
+  if (existing) {
+    return {
+      error: `A workflow named "${name}" already exists (${existing.id}). Nothing was created; update that one instead.`,
+    };
+  }
+  return createWorkflow(args);
+}
+
 export async function createWorkflow(args: {
   ctx: WorkspaceCtx;
   workflow: unknown;

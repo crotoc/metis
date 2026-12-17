@@ -14,7 +14,11 @@ import { WORKSPACE_REFERENCE_TYPES } from "@/ai/references";
 import { TURN_PART_TYPE, type WorkspaceTurnEnvelope, workspaceTurn } from "@/ai/turn";
 import { AgentChatMessage } from "@/components/agent/agent-chat-message";
 import { AgentComposer } from "@/components/agent/agent-composer";
-import { pendingApproval, useActivityLine } from "@/components/agent/agent-tool-call";
+import {
+  approvalQueue,
+  pendingApproval,
+  useActivityLine,
+} from "@/components/agent/agent-tool-call";
 import { ReferenceComposer } from "@/components/agent/references/reference-composer";
 import { AgentReferenceProvider } from "@/components/agent/references/reference-provider";
 import {
@@ -115,6 +119,7 @@ export function AssistantChat({
     onError: (err) => console.error("[assistant] chat error:", err),
   });
   const pending = pendingApproval(messages);
+  const queue = pending ? approvalQueue(messages, pending) : null;
   const activityLine = useActivityLine(messages);
 
   const busyHere = status === "submitted" || status === "streaming";
@@ -130,6 +135,11 @@ export function AssistantChat({
       console.error("[assistant] could not reload the chat:", err);
     }
   });
+  useEffect(() => {
+    if (error && chatErrorText(error).startsWith("This approval was withdrawn")) {
+      void reloadMessages();
+    }
+  }, [error]);
   const wasElsewhere = useRef(false);
   useEffect(() => {
     if (wasElsewhere.current && !runningElsewhere) void reloadMessages();
@@ -246,6 +256,7 @@ export function AssistantChat({
             <div className="mx-auto w-full max-w-3xl">
               <AgentComposer
                 pending={pending}
+                queue={queue}
                 onApproval={addToolApprovalResponse}
                 onSend={(text) => void sendText(text)}
                 status={runningElsewhere ? "streaming" : status}

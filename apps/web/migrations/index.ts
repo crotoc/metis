@@ -22,6 +22,7 @@ import userLlm from "./9002_user_llm";
 import mailJob from "./9003_mail_job";
 import senderCleanup from "./9004_sender_cleanup";
 import mailboxPosition from "./9005_mailbox_position";
+import aiApproval from "./9006_ai_approval";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -46,4 +47,5 @@ export const MIGRATIONS: readonly Migration[] = [
   mailJob,
   senderCleanup,
   mailboxPosition,
+  aiApproval,
 ];

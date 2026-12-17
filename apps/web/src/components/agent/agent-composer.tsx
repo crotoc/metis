@@ -22,6 +22,7 @@ import {
 import { MailJobApproval } from "@/components/mail-jobs/mail-job-progress";
 
 import {
+  type ApprovalQueue,
   bulkJobId,
   describeFields,
   FieldList,
@@ -57,12 +58,16 @@ function typedText(target: EventTarget | null): string {
 
 function ApprovalCard({
   pending,
+  queue,
   onApproval,
+  onApproveAll,
   composerHasText,
   composerRef,
 }: {
   pending: PendingApproval;
+  queue: ApprovalQueue | null;
   onApproval: ApprovalResponder;
+  onApproveAll: () => void;
   composerHasText: boolean;
   composerRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -119,6 +124,11 @@ function ApprovalCard({
           ) : (
             <>
               <p className="text-[13px] font-medium text-foreground">
+                {queue && queue.total > 1 && (
+                  <span className="mr-1.5 font-normal text-muted-foreground tabular-nums">
+                    {queue.position} of {queue.total}
+                  </span>
+                )}
                 {copy.approval?.title ?? "Approve this before it runs"}
               </p>
               {copy.approval?.details.map((line) => (
@@ -146,6 +156,11 @@ function ApprovalCard({
         >
           Decline
         </Button>
+        {queue && queue.later.length > 0 && (
+          <Button onClick={onApproveAll} size="xs" type="button" variant="outline">
+            Approve all {queue.later.length + 1}
+          </Button>
+        )}
         <Button
           aria-keyshortcuts="Control+Enter Meta+Enter"
           onClick={() => onApproval({ id: pending.approval.id, approved: true })}
@@ -162,6 +177,7 @@ function ApprovalCard({
 
 export function AgentComposer({
   pending,
+  queue = null,
   onApproval,
   onSend,
   status,
@@ -170,6 +186,7 @@ export function AgentComposer({
   children,
 }: {
   pending: PendingApproval | null;
+  queue?: ApprovalQueue | null;
   onApproval: ApprovalResponder;
   onSend: (text: string) => void;
   status: ChatStatus;
@@ -180,6 +197,23 @@ export function AgentComposer({
   const [hasText, setHasText] = useState(false);
   const composerRef = useRef<HTMLDivElement>(null);
   const declining = Boolean(pending) && hasText;
+  const answered = useRef(new Map<string, { approved: boolean; reason?: string }>());
+
+  const answerAhead = useEffectEvent(() => {
+    if (!pending) return;
+    const ahead = answered.current.get(pending.toolCallId);
+    if (!ahead) return;
+    answered.current.delete(pending.toolCallId);
+    onApproval({ id: pending.approval.id, ...ahead });
+  });
+  const pendingId = pending?.approval.id;
+  useEffect(() => {
+    if (pendingId) answerAhead();
+  }, [pendingId]);
+
+  function answerRest(answer: { approved: boolean; reason?: string }) {
+    for (const id of queue?.later ?? []) answered.current.set(id, answer);
+  }
 
   return (
     <div ref={composerRef}>
@@ -187,7 +221,12 @@ export function AgentComposer({
         <ApprovalCard
           key={pending.approval.id}
           pending={pending}
+          queue={queue}
           onApproval={onApproval}
+          onApproveAll={() => {
+            answerRest({ approved: true });
+            onApproval({ id: pending.approval.id, approved: true });
+          }}
           composerHasText={hasText}
           composerRef={composerRef}
         />
@@ -201,6 +240,7 @@ export function AgentComposer({
           if (!text) return;
           setHasText(false);
           if (pending) {
+            answerRest({ approved: false, reason: text });
             onApproval({ id: pending.approval.id, approved: false, reason: text });
             return;
           }

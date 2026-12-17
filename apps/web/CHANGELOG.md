@@ -8,7 +8,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
-- Contains database migrations that add tables for bulk mail jobs and sender scans, and a mailbox order.
+- Contains database migrations that add tables for bulk mail jobs, sender scans and assistant approvals, and a mailbox order.
 - Contains a database migration that adds a column for the addresses allowed to sign up without an invite.
 - Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
@@ -21,6 +21,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- When the Workspace Assistant asks to approve several actions in one step, the card shows which one of how many it is, and **Approve all** answers the rest of that step at once.
 - **Subscriptions** reads each inbox in the background, up to 10,000 emails on Gmail and 3,000 elsewhere, instead of the newest 100, and unsubscribing from many senders runs as one background job. You choose what happens to their old mail (keep, archive or trash) and whether anything they still send is archived. The Workspace Assistant does the same across every mailbox with one approval.
 - The Workspace Assistant keeps working when you leave the page: come back to follow the answer, see in the chat list and the navigation which chats are working or need your approval, and get a notice when one finishes.
 - The Workspace Assistant deletes, archives or marks mail as read across every mailbox in one go: it fixes the exact list first, one approval card shows the real count per mailbox with the senders and subjects, and the work runs in the background with progress and a **Stop** button. **Background jobs** on the assistant page lists them.
@@ -36,6 +37,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- A Workspace Assistant approval that nobody answers within 30 minutes is withdrawn and nothing runs, and sending a new message or pressing **Retry** withdraws the approvals still waiting; the chat shows those actions as not run. Text sent while an approval waits declines the rest of that step too.
 - Admins drag mailboxes into the order they want under **Settings → Mailboxes**; the first is the default. **Mail** opens the mailbox you were last in, and **Workspace AI** opens your latest chat; **New chat** still starts a fresh one.
 - The Workspace Assistant shows what it is doing: each step with its tool, inputs, result and time, the model's thinking, and the scan progress of each mailbox.
 - The Workspace Assistant starts each chat knowing your mailboxes and their newest mail, and has every everyday mail tool loaded, so it answers in fewer steps.
@@ -56,6 +58,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 - Gmail requests now stay inside Google's per-user quota: each account has a budget priced at Google's published costs, requests wait their turn instead of failing, and background scans and bulk jobs leave room for what you and the assistant do.
 - Outlook mailboxes stopped after the newest 50 messages of a folder; they now load further pages.
+- An approved assistant action runs at most once, even when the answer is sent again after a reload, a lost connection or a retry, and the assistant cannot create a second workflow with the name of one that exists.
+- A declined assistant action reloaded from history showed as done; it shows as declined or not run.
 - On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
 - Approving an action in a chat continues when the assistant asked for several at once, such as deleting emails from more than one mailbox. It used to stay on "Approved, running..." without doing anything.
 - Forwarding a message from the mail app includes its attachments, up to 25 MB in total; they show in the composer, where you can remove any before sending. Files that are too big or can't be fetched are named in a notice, and a file that can't be fetched can be retried without leaving the forward.

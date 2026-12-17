@@ -169,7 +169,8 @@ export const RUN: { [K in ToolKey]: RunEntry<K> } = {
   getWorkflowRun: ({ ws }, { runId }) => workflow.getWorkflowRun({ ctx: ws, runId }),
   listWorkflowSteps: (_ctx, { category }) =>
     workflow.listWorkflowSteps({ category, decisionSteps: decisionEnabled("workflowNode") }),
-  createWorkflow: ({ ws }, input) => workflow.createWorkflow({ ctx: ws, workflow: input.workflow }),
+  createWorkflow: ({ ws }, input) =>
+    workflow.createWorkflowOnce({ ctx: ws, workflow: input.workflow }),
   updateWorkflow: ({ ws }, input) =>
     workflow.updateWorkflow({ ctx: ws, workflowId: input.workflowId, workflow: input.workflow }),
   toggleWorkflow: ({ ws }, { workflowId, enabled }) =>

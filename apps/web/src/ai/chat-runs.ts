@@ -1,5 +1,7 @@
 import "server-only";
-import type { UIMessage, UIMessageChunk } from "ai";
+import { isToolUIPart, type UIMessage, type UIMessageChunk } from "ai";
+
+import { recordApprovalRequest } from "./approval-store";
 
 interface ChatRun {
   threadId: string;
@@ -46,15 +48,49 @@ function subscribe(run: ChatRun): ReadableStream<UIMessageChunk> {
   });
 }
 
-async function pump(key: string, run: ChatRun, source: ReadableStream<UIMessageChunk>) {
+function nameIn(run: ChatRun, toolCallId: string): string {
+  const part = run.messages
+    .at(-1)
+    ?.parts.find((p) => isToolUIPart(p) && p.toolCallId === toolCallId);
+  if (!part || !isToolUIPart(part)) return "unknown";
+  return part.type === "dynamic-tool" ? part.toolName : part.type.replace(/^tool-/, "");
+}
+
+function noteApproval(owner: ChatOwner, run: ChatRun, toolCallId: string, toolName: string) {
+  recordApprovalRequest({
+    userId: owner.userId,
+    toolCallId,
+    threadId: run.threadId,
+    toolName,
+  }).catch((err: unknown) => console.error("[assistant] could not record an approval", err));
+}
+
+async function pump(
+  owner: ChatOwner,
+  key: string,
+  run: ChatRun,
+  source: ReadableStream<UIMessageChunk>,
+) {
   const runs = state();
   const reader = source.getReader();
+  const toolNames = new Map<string, string>();
   try {
     while (true) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- chunks arrive one after another
       const { done, value } = await reader.read();
       if (done) break;
-      if (value.type === "tool-approval-request") run.waiting = true;
+      if (value.type === "tool-input-available" || value.type === "tool-input-start") {
+        toolNames.set(value.toolCallId, value.toolName);
+      }
+      if (value.type === "tool-approval-request") {
+        run.waiting = true;
+        noteApproval(
+          owner,
+          run,
+          value.toolCallId,
+          toolNames.get(value.toolCallId) ?? nameIn(run, value.toolCallId),
+        );
+      }
       run.chunks.push(value);
       for (const listener of run.listeners) listener.enqueue(value);
     }
@@ -66,6 +102,10 @@ async function pump(key: string, run: ChatRun, source: ReadableStream<UIMessageC
     runs.active.delete(key);
     if (run.waiting) runs.waiting.set(key, run.threadId);
   }
+}
+
+export function threadBusy(threadId: string): boolean {
+  return [...state().active.values()].some((run) => run.threadId === threadId);
 }
 
 export function chatRunning(owner: ChatOwner, threadId: string): boolean {
@@ -97,7 +137,7 @@ export async function startChatRun(
       return null;
     }
     const stream = subscribe(run);
-    void pump(key, run, source);
+    void pump(owner, key, run, source);
     return stream;
   } catch (err) {
     active.delete(key);
@@ -110,7 +150,7 @@ export function resumeChatRun(
   threadId: string,
 ): ReadableStream<UIMessageChunk> | null {
   const run = state().active.get(keyOf(owner, threadId));
-  return run && run.messages.at(-1)?.role === "user" ? subscribe(run) : null;
+  return run ? subscribe(run) : null;
 }
 
 export function runningMessages(owner: ChatOwner, threadId: string): UIMessage[] | null {
