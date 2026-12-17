@@ -35,6 +35,7 @@ import type { Route } from "next";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 
 import { signOut } from "@/auth/client";
 import { clearLocalData } from "@/auth/local-data";
@@ -53,6 +54,7 @@ import {
   contactsRootPath,
   drivePath,
   driveRootPath,
+  lastMailboxCookie,
   mailPath,
   mailRootPath,
   workflowPath,
@@ -105,6 +107,11 @@ export function AppRail({ user, hasDashboard, source }: AppRailProps) {
     : contactsRootPath(workspaceSlug);
   const assistantHref = assistantPath(workspaceSlug);
   const workflowHref = workflowPath(workspaceSlug);
+  useEffect(() => {
+    if (!mailboxSlug) return;
+    // oxlint-disable-next-line unicorn/no-document-cookie --Cookie Store API lacks Safari support
+    document.cookie = `${lastMailboxCookie(workspaceSlug)}=${encodeURIComponent(mailboxSlug)}; Max-Age=31536000; Path=/; SameSite=Lax`;
+  }, [mailboxSlug, workspaceSlug]);
   const activity = useAssistantActivity(workspaceSlug, aiEnabled);
   useAssistantNotices(
     workspaceSlug,

@@ -8,7 +8,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
-- Contains database migrations that add tables for bulk mail jobs and sender scans.
+- Contains database migrations that add tables for bulk mail jobs and sender scans, and a mailbox order.
 - Contains a database migration that adds a column for the addresses allowed to sign up without an invite.
 - Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
@@ -36,6 +36,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- Admins drag mailboxes into the order they want under **Settings → Mailboxes**; the first is the default. **Mail** opens the mailbox you were last in, and **Workspace AI** opens your latest chat; **New chat** still starts a fresh one.
 - The Workspace Assistant shows what it is doing: each step with its tool, inputs, result and time, the model's thinking, and the scan progress of each mailbox.
 - The Workspace Assistant starts each chat knowing your mailboxes and their newest mail, and has every everyday mail tool loaded, so it answers in fewer steps.
 - Marking many Gmail messages as read takes one request instead of one per message.
@@ -53,6 +54,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- Gmail requests now stay inside Google's per-user quota: each account has a budget priced at Google's published costs, requests wait their turn instead of failing, and background scans and bulk jobs leave room for what you and the assistant do.
 - Outlook mailboxes stopped after the newest 50 messages of a folder; they now load further pages.
 - On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
 - Approving an action in a chat continues when the assistant asked for several at once, such as deleting emails from more than one mailbox. It used to stay on "Approved, running..." without doing anything.

@@ -157,6 +157,14 @@ export function calendarRootPath(workspaceSlug: string): Route {
   return route(`/w/${workspaceSlug}/${CALENDAR_SEGMENT}`);
 }
 
+export function newChatPath(workspaceSlug: string): Route {
+  return route(`/w/${workspaceSlug}/assistant?new=1`);
+}
+
+export function lastMailboxCookie(workspaceSlug: string): string {
+  return `metis-mailbox-${workspaceSlug}`;
+}
+
 export function assistantPath(workspaceSlug: string, threadId?: string): Route {
   return route(
     threadId ? `/w/${workspaceSlug}/assistant/${threadId}` : `/w/${workspaceSlug}/assistant`,

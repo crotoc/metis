@@ -15,6 +15,7 @@ import type {
 } from "@/types/mail-job";
 
 import type { MailAdapter } from "../adapter";
+import { inBackground } from "../providers/gmail-budget";
 import { unsubscribeSender } from "../subscriptions";
 import { mailboxAdapter } from "./access";
 import { exactSenderIds } from "./select";
@@ -349,7 +350,7 @@ async function work(state: { running: number }): Promise<void> {
       if (!job) return;
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- a worker takes the next job after its current one ends
-        await runJob(job);
+        await inBackground(() => runJob(job));
       } catch (err) {
         console.error(`[mail-job] job ${job.id} stopped`, err);
         return;

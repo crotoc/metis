@@ -95,6 +95,7 @@ export {
   listUnattachedMailboxes,
   listUserMailboxes,
   listWorkspaceMailboxes,
+  reorderWorkspaceMailboxes,
   type Mailbox,
   type MailboxWorkspace,
   upsertMailbox,

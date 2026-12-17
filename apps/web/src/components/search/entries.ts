@@ -25,11 +25,11 @@ import type { SearchKind } from "@/search/fields";
 import { pruneFor } from "@/search/kinds";
 import { matcherFor } from "@/search/match";
 import {
-  assistantPath,
   calendarRootPath,
   contactsRootPath,
   driveRootPath,
   mailRootPath,
+  newChatPath,
   workflowPath,
   workspaceSettingsPath,
 } from "@/workspace/path";
@@ -109,7 +109,7 @@ export function clientEntries(ctx: EntryContext): ClientEntry[] {
             title: "New chat",
             keywords: ["assistant", "ai", "ask"],
             icon: Sparkles,
-            run: { type: "href" as const, href: assistantPath(ws) },
+            run: { type: "href" as const, href: newChatPath(ws) },
           },
         ]
       : []),

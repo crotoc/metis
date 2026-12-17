@@ -860,6 +860,10 @@ export const detachMailboxInputSchema = z.object({
   linkId: z.string().min(1),
 });
 
+export const reorderWorkspaceMailboxesInputSchema = workspaceScopeSchema.extend({
+  linkIds: z.array(z.string().min(1)).min(1).max(500),
+});
+
 export const detachWorkspaceMailboxInputSchema = workspaceScopeSchema.extend({
   linkId: z.string().min(1),
 });

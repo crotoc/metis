@@ -68,6 +68,7 @@ import {
   contactsPath,
   drivePath,
   mailPath,
+  newChatPath,
   workflowEditPath,
   workflowRunPath,
   workflowRunsPath,
@@ -161,7 +162,7 @@ async function attemptRunChange(
 function ask(ctx: ActionContext, reference: ResolvedReference): SearchAction {
   return act("ask", "Ask the assistant", Sparkles, () => {
     setPendingDraft([reference]);
-    ctx.router.push(assistantPath(ctx.workspaceSlug));
+    ctx.router.push(newChatPath(ctx.workspaceSlug));
   });
 }
 

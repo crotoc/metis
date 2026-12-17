@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, notInArray, type SQL, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { connection, mailbox, mailboxWorkspace, workspace, workspaceMember } from "@/db/schema";
@@ -104,8 +104,27 @@ function workspaceMailboxQuery() {
 export async function listWorkspaceMailboxes(workspaceId: string): Promise<WorkspaceMailboxRow[]> {
   const rows = await workspaceMailboxQuery()
     .where(visibilityWhere(workspaceId))
-    .orderBy(desc(mailboxWorkspace.createdAt));
+    .orderBy(
+      sql`${mailboxWorkspace.position} is null`,
+      asc(mailboxWorkspace.position),
+      desc(mailboxWorkspace.createdAt),
+    );
   return rows.map(withPolicy);
+}
+
+export async function reorderWorkspaceMailboxes(
+  workspaceId: string,
+  linkIds: string[],
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    for (const [position, linkId] of linkIds.entries()) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one row at a time inside one transaction
+      await tx
+        .update(mailboxWorkspace)
+        .set({ position })
+        .where(and(eq(mailboxWorkspace.id, linkId), eq(mailboxWorkspace.workspaceId, workspaceId)));
+    }
+  });
 }
 
 export async function getWorkspaceMailboxBySlug(

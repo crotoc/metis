@@ -12,8 +12,9 @@ import {
 } from "@metis/ui/components/alert-dialog";
 import { Button } from "@metis/ui/components/button";
 import { TooltipProvider } from "@metis/ui/components/tooltip";
+import { cn } from "@metis/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Plus } from "lucide-react";
+import { GripVertical, Loader2, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -79,6 +80,32 @@ export function WorkspaceMailboxesInner() {
     axis: "ai" | "phishing";
   } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<WorkspaceMailbox | null>(null);
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const canReorder = data?.viewerRole === "owner" || data?.viewerRole === "admin";
+  const listed = data
+    ? order
+      ? order.flatMap((id) => data.mailboxes.filter((m) => m.linkId === id))
+      : data.mailboxes
+    : [];
+
+  function moved(from: string, to: number): string[] {
+    const ids = listed.map((m) => m.linkId).filter((id) => id !== from);
+    ids.splice(Math.max(0, Math.min(to, ids.length)), 0, from);
+    return ids;
+  }
+
+  async function saveOrder(ids: string[]) {
+    setOrder(ids);
+    try {
+      await orpc.workspaceMailboxes.reorder({ ...scope, linkIds: ids });
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the order");
+    } finally {
+      setOrder(null);
+    }
+  }
 
   useEffect(() => {
     if (!isPending && !session) {
@@ -173,8 +200,15 @@ export function WorkspaceMailboxesInner() {
       )}
 
       <div className="mb-3 flex items-center justify-between">
-        <div className="text-[10px] uppercase tracking-[1.5px] text-faint">
-          Mailboxes in this workspace
+        <div>
+          <div className="text-[10px] uppercase tracking-[1.5px] text-faint">
+            Mailboxes in this workspace
+          </div>
+          {canReorder && listed.length > 1 && (
+            <p className="mt-1 text-[12px] text-faint">
+              Drag to reorder. Mail opens the mailbox you were last in, or the first one.
+            </p>
+          )}
         </div>
         <MailboxDialog
           connectHref={connectHref}
@@ -207,7 +241,7 @@ export function WorkspaceMailboxesInner() {
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          {data.mailboxes.map((acc) => {
+          {listed.map((acc, index) => {
             const meta = serverMeta(
               RESOURCE_PROVIDER_META.mailbox[acc.provider],
               acc.provider,
@@ -222,8 +256,41 @@ export function WorkspaceMailboxesInner() {
             return (
               <div
                 key={acc.linkId}
-                className="flex flex-wrap items-center gap-3 rounded-xl border p-3 transition-colors border-border bg-surface"
+                draggable={canReorder}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  setDragging(acc.linkId);
+                }}
+                onDragEnd={() => setDragging(null)}
+                onDragOver={(e) => {
+                  if (!dragging || dragging === acc.linkId) return;
+                  e.preventDefault();
+                  setOrder(moved(dragging, index));
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragging) void saveOrder(listed.map((m) => m.linkId));
+                  setDragging(null);
+                }}
+                className={cn(
+                  "flex flex-wrap items-center gap-3 rounded-xl border p-3 transition-colors border-border bg-surface",
+                  dragging === acc.linkId && "opacity-50",
+                )}
               >
+                {canReorder && listed.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Move ${acc.email}. Use the arrow keys`}
+                    className="-mr-1 cursor-grab touch-none text-faint hover:text-foreground active:cursor-grabbing"
+                    onKeyDown={(e) => {
+                      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                      e.preventDefault();
+                      void saveOrder(moved(acc.linkId, index + (e.key === "ArrowUp" ? -1 : 1)));
+                    }}
+                  >
+                    <GripVertical className="size-4" />
+                  </button>
+                )}
                 {acc.image ? (
                   // oxlint-disable-next-line nextjs/no-img-element --avatars are data URLs / external CDN; next/image adds no value here
                   <img
@@ -244,6 +311,11 @@ export function WorkspaceMailboxesInner() {
                   server={acc.server}
                   detail={`/${acc.slug}`}
                 />
+                {index === 0 && listed.length > 1 && (
+                  <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                    Default
+                  </span>
+                )}
                 {aiOverride && <PolicyBadge label={aiOverride} on={acc.policy.ai} />}
                 {phishingOverride && (
                   <PolicyBadge label={phishingOverride} on={acc.policy.phishingDetection} />

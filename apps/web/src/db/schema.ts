@@ -270,6 +270,7 @@ export const mailboxWorkspace = sqliteTable(
     slug: text("slug").notNull(),
     aiEnabled: bool("ai_enabled").notNull().default(false),
     phishingDetectionEnabled: bool("phishing_detection_enabled").notNull().default(false),
+    position: integer("position"),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [

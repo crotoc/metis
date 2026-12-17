@@ -10,6 +10,7 @@ import type { Email } from "@/types/mail";
 import type { MailJobOptions, MailJobSample, MailJobTarget } from "@/types/mail-job";
 import type { ScannedSender } from "@/types/sender-scan";
 
+import { inBackground } from "../providers/gmail-budget";
 import { decodeMimeHeader, parseRecipientList } from "../recipients";
 import { groupBySender, mapChunked } from "../subscriptions";
 import { extractEmailAddress, parseUnsubscribeHeader, unsubscribeMethods } from "../unsubscribe";
@@ -232,7 +233,7 @@ export async function startScans(
     boxes.map(async (box) => {
       const row = rows.find((r) => r.mailboxId === box.mailboxId);
       if (!scanDue(row, force) || !(await claimScan(box.mailboxId, row))) return;
-      void scanMailbox(actor, box).catch(async (err: unknown) => {
+      void inBackground(() => scanMailbox(actor, box)).catch(async (err: unknown) => {
         console.error("[sender-scan] a scan failed", err);
         await saveScan(box.mailboxId, { status: "failed", error: sanitizeError(err) });
       });
@@ -433,7 +434,7 @@ declare global {
 export function sweepAutoArchive(now = Date.now()): void {
   if (now - (globalThis.$metisAutoArchiveAt ?? 0) < ARCHIVE_EVERY_MS) return;
   globalThis.$metisAutoArchiveAt = now;
-  void (async () => {
+  void inBackground(async () => {
     const rules = await db
       .select()
       .from(mailUnsubscribe)
@@ -452,5 +453,5 @@ export function sweepAutoArchive(now = Date.now()): void {
         console.error("[auto-archive] a mailbox was skipped", err);
       }
     }
-  })().catch((err: unknown) => console.error("[auto-archive] the sweep failed", err));
+  }).catch((err: unknown) => console.error("[auto-archive] the sweep failed", err));
 }

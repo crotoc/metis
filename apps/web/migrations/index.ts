@@ -21,6 +21,7 @@ import signupAllowedEmails from "./9001_signup_allowed_emails";
 import userLlm from "./9002_user_llm";
 import mailJob from "./9003_mail_job";
 import senderCleanup from "./9004_sender_cleanup";
+import mailboxPosition from "./9005_mailbox_position";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -44,4 +45,5 @@ export const MIGRATIONS: readonly Migration[] = [
   userLlm,
   mailJob,
   senderCleanup,
+  mailboxPosition,
 ];

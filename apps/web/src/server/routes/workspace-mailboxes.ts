@@ -8,6 +8,7 @@ import {
   getWorkspaceMailboxByLinkId,
   listUnattachedMailboxes,
   listWorkspaceMailboxes,
+  reorderWorkspaceMailboxes,
 } from "@/connections";
 
 import { workspaceSession } from "../middlewares/workspace-session";
@@ -17,6 +18,7 @@ import {
   detachWorkspaceMailboxInputSchema,
   listAttachableOutputSchema,
   listWorkspaceMailboxesOutputSchema,
+  reorderWorkspaceMailboxesInputSchema,
   successSchema,
   workspaceScopeSchema,
 } from "../schema";
@@ -85,6 +87,17 @@ export const workspaceMailboxesRouter = {
         });
       }
       return linked;
+    }),
+
+  reorder: workspaceSession(reorderWorkspaceMailboxesInputSchema)
+    .output(successSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (appUser.workspaceRole !== "owner" && appUser.workspaceRole !== "admin") {
+        throw new ORPCError("FORBIDDEN", { message: "Only an admin can change the order" });
+      }
+      await reorderWorkspaceMailboxes(appUser.workspaceId, input.linkIds);
+      return { success: true as const };
     }),
 
   detach: workspaceSession(detachWorkspaceMailboxInputSchema)

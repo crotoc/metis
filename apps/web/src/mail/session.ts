@@ -180,6 +180,10 @@ export async function getMailSession(
   return mailSessionFor(appUser, mailboxSlug);
 }
 
+export async function mailboxSlugs(workspaceId: string): Promise<string[]> {
+  return [ALL_MAILBOXES_SLUG, ...(await listWorkspaceMailboxes(workspaceId)).map((m) => m.slug)];
+}
+
 export async function firstMailboxSlug(workspaceId: string): Promise<string | null> {
   const all = await listWorkspaceMailboxes(workspaceId);
   return all[0]?.slug ?? null;

@@ -56,7 +56,7 @@ import { useSavedLayout } from "@/hooks/use-saved-layout";
 import { useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { refreshQuery } from "@/lib/query-client";
-import { assistantPath } from "@/workspace/path";
+import { assistantPath, newChatPath } from "@/workspace/path";
 
 interface ThreadRow {
   id: string;
@@ -88,7 +88,7 @@ export function AssistantShell({
   const pathname = usePathname();
   const router = useRouter();
   const workspaceSlug = useWorkspaceSlug();
-  const newChatHref = assistantPath(workspaceSlug);
+  const newChatHref = newChatPath(workspaceSlug);
   const threadsQuery = useQuery(
     rpc.assistant.listThreads.queryOptions({ input: { workspaceSlug } }),
   );
