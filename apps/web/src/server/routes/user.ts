@@ -30,7 +30,6 @@ import {
   revokeRemoteAllowInputSchema,
   revokeUserSessionInputSchema,
   saveAiKeyInputSchema,
-  saveAiKeyOutputSchema,
   successSchema,
   type UserPreferences,
   updatePreferencesInputSchema,
@@ -132,16 +131,16 @@ export const userRouter = {
 
   saveAiKey: appSession
     .input(saveAiKeyInputSchema)
-    .output(saveAiKeyOutputSchema)
+    .output(aiKeyStatusSchema)
     .handler(async ({ input, context }) => {
       const { userId, user } = context.appUser;
       if (!aiEnabled()) {
         throw new ORPCError("PRECONDITION_FAILED", { message: "AI is off on this instance" });
       }
       await enforceRateLimit(userId, RATE_LIMITS.aiKeySave);
-      const saved = await saveAiKey(userId, appActor(context.appUser, context.headers), input);
-      if ("error" in saved) throw new ORPCError("BAD_REQUEST", { message: saved.error });
-      return { ...(await aiKeyStatus(user)), warning: saved.warning };
+      const refused = await saveAiKey(userId, appActor(context.appUser, context.headers), input);
+      if (refused) throw new ORPCError("BAD_REQUEST", { message: refused.error });
+      return aiKeyStatus(user);
     }),
 
   removeAiKey: appSession.output(aiKeyStatusSchema).handler(async ({ context }) => {

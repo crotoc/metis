@@ -57,15 +57,15 @@ export function AiKeySettings({ initial }: { initial: AiKeyStatus }) {
 
   const save = () =>
     run(async () => {
-      const { warning, ...next } = await orpc.user.saveAiKey({
-        provider,
-        model,
-        ...(apiKey.trim() ? { apiKey } : {}),
-      });
-      setStatus(next);
+      setStatus(
+        await orpc.user.saveAiKey({
+          provider,
+          model,
+          ...(apiKey.trim() ? { apiKey } : {}),
+        }),
+      );
       setApiKey("");
-      if (warning) toast.warning(`Saved, but ${warning}`);
-      else toast.success("AI key saved");
+      toast.success("AI key saved");
     });
 
   const remove = () =>

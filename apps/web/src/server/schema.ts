@@ -252,7 +252,6 @@ export const saveAiKeyInputSchema = z.object({
   apiKey: z.string().trim().min(1).max(500).optional(),
   model: z.string().trim().min(1, "Enter a model name").max(200),
 });
-export const saveAiKeyOutputSchema = aiKeyStatusSchema.extend({ warning: z.string().nullable() });
 
 export const updatePreferencesInputSchema = preferencesSchema.partial();
 

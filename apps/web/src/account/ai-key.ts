@@ -48,7 +48,7 @@ export async function saveAiKey(
   userId: string,
   by: AuditActor,
   input: AiKeyInput,
-): Promise<{ warning: string | null } | { error: string }> {
+): Promise<{ error: string } | null> {
   const { provider, model } = input;
   const { label } = USER_LLM_PROVIDER_INFO[provider];
   const stored = await storedKey(userId);
@@ -56,7 +56,9 @@ export async function saveAiKey(
   if (!apiKey) return { error: `Enter your ${label} API key` };
 
   const [check] = await checkLlm({ llm: userLlmConfig({ provider, apiKey, model }) });
-  if (check?.status === "failed") return { error: `${label}: ${check.message}` };
+  if (check?.status === "failed" || check?.status === "warning") {
+    return { error: `${label}: ${check.message}` };
+  }
   if (provider === "openrouter" && (await openRouterRejects(apiKey))) {
     return { error: `${label}: the API key was rejected` };
   }
@@ -67,7 +69,7 @@ export async function saveAiKey(
     .values({ userId, ...values })
     .onConflictDoUpdate({ target: userLlm.userId, set: values });
   await recordAuditEvent(by, { action: "ai_key.saved", targetLabel: label });
-  return { warning: check?.status === "warning" ? `${label}: ${check.message}` : null };
+  return null;
 }
 
 export async function removeAiKey(userId: string, by: AuditActor): Promise<void> {
