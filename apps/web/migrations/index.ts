@@ -17,7 +17,8 @@ import gatewayPushSecret from "./0013_gateway_push_secret";
 import workflowSpool from "./0014_workflow_spool";
 import workflowRecords from "./0015_workflow_records";
 import gatewayServers from "./0016_gateway_servers";
-import signupAllowedEmails from "./0017_signup_allowed_emails";
+import signupAllowedEmails from "./9001_signup_allowed_emails";
+import userLlm from "./9002_user_llm";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -38,4 +39,5 @@ export const MIGRATIONS: readonly Migration[] = [
   workflowRecords,
   gatewayServers,
   signupAllowedEmails,
+  userLlm,
 ];
