@@ -1,11 +1,14 @@
 import "server-only";
+import { listWorkspaceMailboxes } from "@/connections";
 import { cancelMailJob, getMailJob, type JobOwner, jobView, listMailJobs } from "@/mail/bulk/jobs";
+import { scanProgress } from "@/mail/bulk/senders";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
   listMailJobsOutputSchema,
   mailJobInputSchema,
   mailJobOutputSchema,
+  senderScansOutputSchema,
   workspaceScopeSchema,
 } from "../schema";
 
@@ -19,6 +22,14 @@ export const mailJobsRouter = {
     .handler(async ({ context }) => ({
       jobs: (await listMailJobs(ownerOf(context.appUser))).map(jobView),
     })),
+
+  scans: workspaceSession(workspaceScopeSchema)
+    .output(senderScansOutputSchema)
+    .handler(async ({ context }) => {
+      const rows = await listWorkspaceMailboxes(context.appUser.workspaceId);
+      const boxes = rows.map((r) => ({ mailboxId: r.id, email: r.email, provider: r.provider }));
+      return { scans: await scanProgress(boxes) };
+    }),
 
   get: workspaceSession(mailJobInputSchema)
     .output(mailJobOutputSchema)

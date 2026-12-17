@@ -201,6 +201,7 @@ export async function streamWorkspaceChat(
     mastra,
     agentId: "workspaceAgent",
     version: "v7",
+    sendReasoning: true,
     params: {
       messages: applyTurnEnvelopes(turn.messages),
       trigger: turn.trigger,

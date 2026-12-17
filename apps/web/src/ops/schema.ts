@@ -87,6 +87,7 @@ export const mailJobOutput = z.object({
 export const subscriptionsAcrossOutput = z.object({
   scanned: z.number(),
   stillScanning: z.number(),
+  note: z.string().optional(),
   count: z.number(),
   senders: z.array(
     z.object({

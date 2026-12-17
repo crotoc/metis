@@ -159,6 +159,15 @@ function msMessageToEmail(msg: Message, folder: MailFolder): Email {
   };
 }
 
+function pageTokenOf(nextLink: string | undefined): string | undefined {
+  if (!nextLink) return undefined;
+  const params = new Map(
+    [...new URL(nextLink).searchParams].map(([key, value]) => [key.toLowerCase(), value]),
+  );
+  const skip = params.get("$skip");
+  return params.get("$skiptoken") ?? (skip ? `skip:${skip}` : undefined);
+}
+
 async function listMessages(
   accessToken: string,
   folder: MailFolder,
@@ -174,18 +183,14 @@ async function listMessages(
     request = request.filter("flag/flagStatus eq 'flagged'");
   }
   if (skipToken) {
-    request = request.query({ $skipToken: skipToken });
+    const skip = /^skip:(\d+)$/.exec(skipToken)?.[1];
+    request = request.query(skip ? { $skip: skip } : { $skipToken: skipToken });
   }
 
   const data: MessagePage = await request.get();
   const emails = (data.value ?? []).map((m) => msMessageToEmail(m, folder));
 
-  const nextLink = data["@odata.nextLink"];
-  const nextPageToken = nextLink
-    ? (new URL(nextLink).searchParams.get("$skipToken") ?? undefined)
-    : undefined;
-
-  return { emails, nextPageToken };
+  return { emails, nextPageToken: pageTokenOf(data["@odata.nextLink"]) };
 }
 
 async function getMessage(accessToken: string, id: string): Promise<Partial<Email>> {

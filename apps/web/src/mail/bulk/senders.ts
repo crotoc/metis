@@ -10,13 +10,18 @@ import type { Email } from "@/types/mail";
 import type { MailJobOptions, MailJobSample, MailJobTarget } from "@/types/mail-job";
 import type { ScannedSender } from "@/types/sender-scan";
 
+import { decodeMimeHeader, parseRecipientList } from "../recipients";
 import { groupBySender, mapChunked } from "../subscriptions";
 import { extractEmailAddress, parseUnsubscribeHeader, unsubscribeMethods } from "../unsubscribe";
 import { type MailboxActor, mailboxAdapter } from "./access";
 import { draftMailJob, type JobOwner, patiently } from "./jobs";
+import { filterAst } from "./select";
 
 export const SCAN_DEPTH = 3000;
 const ZOHO_SCAN_DEPTH = 200;
+const SENDER_SCAN_DEPTH = 10_000;
+const MAX_LOOKUPS = 1_500;
+const SENDER_HEADERS = ["From", "Subject", "Date", "List-Unsubscribe", "List-Unsubscribe-Post"];
 const PAGE = 50;
 const LOOKUPS_AT_ONCE = 5;
 const FRESH_MS = 24 * 60 * 60 * 1000;
@@ -42,12 +47,103 @@ async function saveScan(
     .where(eq(senderScan.mailboxId, mailboxId));
 }
 
+async function scanBySender(
+  actor: MailboxActor,
+  mailboxId: string,
+  alive: () => Promise<boolean>,
+): Promise<boolean> {
+  const first = await mailboxAdapter(actor, mailboxId);
+  const ids = await first.searchIds?.(filterAst({}, "UTC"), "UTC", SENDER_SCAN_DEPTH);
+  if (!ids) return false;
+  const left = new Set(ids);
+  const senders = new Map<string, ScannedSender>();
+  const seen = new Set<string>();
+  const counts = new Map<string, number>();
+  let lookups = 0;
+
+  const save = (status: "running" | "done") =>
+    saveScan(mailboxId, {
+      status,
+      scanned: ids.length - left.size,
+      senders: [...senders.values()].map((sender) => ({
+        ...sender,
+        count: counts.get(sender.senderEmail) ?? 1,
+      })),
+    });
+
+  const lookUp = async (id: string) => {
+    const adapter = await mailboxAdapter(actor, mailboxId);
+    const head = await adapter.getHeaders(id, SENDER_HEADERS);
+    const [from] = parseRecipientList(head.from ?? "");
+    const senderEmail = from?.email.toLowerCase();
+    if (!senderEmail) return;
+    const add = (n: number) => counts.set(senderEmail, (counts.get(senderEmail) ?? 0) + n);
+    if (seen.has(senderEmail)) {
+      add(1);
+      return;
+    }
+    seen.add(senderEmail);
+
+    try {
+      const own = await adapter.searchIds?.(
+        filterAst({ from: senderEmail }, "UTC"),
+        "UTC",
+        SENDER_SCAN_DEPTH,
+      );
+      add(1 + (own ?? []).filter((other) => left.delete(other)).length);
+    } catch (err) {
+      seen.delete(senderEmail);
+      throw err;
+    }
+    const methods = head["list-unsubscribe"]
+      ? unsubscribeMethods(
+          parseUnsubscribeHeader({
+            listUnsubscribe: head["list-unsubscribe"],
+            listUnsubscribePost: head["list-unsubscribe-post"],
+          }),
+        )
+      : [];
+    if (methods.length === 0) return;
+    const sentAt = Date.parse(head.date ?? "");
+    senders.set(senderEmail, {
+      senderEmail,
+      senderName: from?.name || undefined,
+      messageId: id,
+      count: 1,
+      latestDate: new Date(Number.isNaN(sentAt) ? Date.now() : sentAt).toISOString(),
+      latestSubject: decodeMimeHeader(head.subject ?? "") || "(no subject)",
+      methods,
+    });
+  };
+
+  const worker = async () => {
+    while (lookups < MAX_LOOKUPS) {
+      const [id] = left;
+      if (!id) return;
+      left.delete(id);
+      lookups += 1;
+      /* oxlint-disable eslint/no-await-in-loop -- each worker takes the next message after its current one */
+      try {
+        await patiently(() => lookUp(id), alive);
+      } catch (err) {
+        console.error("[sender-scan] a message could not be checked", err);
+      }
+      if (lookups % 10 === 0) await save("running");
+      /* oxlint-enable eslint/no-await-in-loop */
+    }
+  };
+  await Promise.all(Array.from({ length: LOOKUPS_AT_ONCE }, worker));
+  await save("done");
+  return true;
+}
+
 async function scanMailbox(actor: MailboxActor, box: ScannableMailbox): Promise<void> {
   const depth = box.provider === "zoho" ? ZOHO_SCAN_DEPTH : SCAN_DEPTH;
   const alive = async () => {
     await saveScan(box.mailboxId, {});
     return true;
   };
+  if (box.provider === "google" && (await scanBySender(actor, box.mailboxId, alive))) return;
   const collected: Email[] = [];
   let pageToken: string | undefined;
   do {
@@ -155,6 +251,23 @@ async function scanRows(boxes: ScannableMailbox[]): Promise<ScanRow[]> {
         boxes.map((b) => b.mailboxId),
       ),
     );
+}
+
+export async function scanProgress(boxes: ScannableMailbox[]) {
+  const rows = await scanRows(boxes);
+  return boxes.flatMap((box) => {
+    const row = rows.find((r) => r.mailboxId === box.mailboxId);
+    if (!row) return [];
+    return [
+      {
+        mailbox: box.email,
+        status: row.status,
+        scanned: row.scanned,
+        senders: row.senders.length,
+        error: row.error ?? undefined,
+      },
+    ];
+  });
 }
 
 export async function senderOverview(boxes: ScannableMailbox[]): Promise<SenderOverview> {

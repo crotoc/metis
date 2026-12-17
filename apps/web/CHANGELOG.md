@@ -21,7 +21,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
-- **Subscriptions** reads the newest 3,000 inbox emails of each mailbox in the background instead of the newest 100, and unsubscribing from many senders runs as one background job. You choose what happens to their old mail (keep, archive or trash) and whether anything they still send is archived. The Workspace Assistant does the same across every mailbox with one approval.
+- **Subscriptions** reads each inbox in the background, up to 10,000 emails on Gmail and 3,000 elsewhere, instead of the newest 100, and unsubscribing from many senders runs as one background job. You choose what happens to their old mail (keep, archive or trash) and whether anything they still send is archived. The Workspace Assistant does the same across every mailbox with one approval.
 - The Workspace Assistant keeps working when you leave the page: come back to follow the answer, see in the chat list and the navigation which chats are working or need your approval, and get a notice when one finishes.
 - The Workspace Assistant deletes, archives or marks mail as read across every mailbox in one go: it fixes the exact list first, one approval card shows the real count per mailbox with the senders and subjects, and the work runs in the background with progress and a **Stop** button. **Background jobs** on the assistant page lists them.
 - While sign-up is invite only, **Dashboard → System → Instance → Sign-up** can list email addresses whose owners create their own account without an invite (`METIS_SIGNUP_ALLOWED_EMAILS` sets the starting list).
@@ -36,6 +36,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- The Workspace Assistant shows what it is doing: each step with its tool, inputs, result and time, the model's thinking, and the scan progress of each mailbox.
 - The Workspace Assistant starts each chat knowing your mailboxes and their newest mail, and has every everyday mail tool loaded, so it answers in fewer steps.
 - Marking many Gmail messages as read takes one request instead of one per message.
 - Cloudflare Email, Resend and Amazon SES servers are one kind, mail gateways: Dashboard → System lists them all on one **Mail gateways** page, and each server's optional **Logo** picks the mark shown next to its mailboxes in the app, with a generic mark when none is set. In search and workflows, these mailboxes' provider is `gateway`.
@@ -52,6 +53,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Fixed
 
+- Outlook mailboxes stopped after the newest 50 messages of a folder; they now load further pages.
 - On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
 - Approving an action in a chat continues when the assistant asked for several at once, such as deleting emails from more than one mailbox. It used to stay on "Approved, running..." without doing anything.
 - Forwarding a message from the mail app includes its attachments, up to 25 MB in total; they show in the composer, where you can remove any before sending. Files that are too big or can't be fetched are named in a notice, and a file that can't be fetched can be retried without leaving the forward.

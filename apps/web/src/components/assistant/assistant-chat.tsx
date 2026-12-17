@@ -14,7 +14,7 @@ import { WORKSPACE_REFERENCE_TYPES } from "@/ai/references";
 import { TURN_PART_TYPE, type WorkspaceTurnEnvelope, workspaceTurn } from "@/ai/turn";
 import { AgentChatMessage } from "@/components/agent/agent-chat-message";
 import { AgentComposer } from "@/components/agent/agent-composer";
-import { pendingApproval } from "@/components/agent/agent-tool-call";
+import { pendingApproval, useActivityLine } from "@/components/agent/agent-tool-call";
 import { ReferenceComposer } from "@/components/agent/references/reference-composer";
 import { AgentReferenceProvider } from "@/components/agent/references/reference-provider";
 import {
@@ -54,16 +54,17 @@ const SUGGESTIONS = [
   "Find the latest contract in my drives",
 ];
 
-function Working() {
+function Working({ line }: { line: string }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((s) => s + 1), 1_000);
     return () => clearInterval(timer);
   }, []);
   return (
-    <p className="flex items-center gap-2 text-xs text-faint tabular-nums">
-      <Spinner className="size-3.5" />
-      Working… {seconds}s
+    <p className="flex items-center gap-2 text-[13px] font-medium text-foreground tabular-nums">
+      <Spinner className="size-4 shrink-0 text-brand-text" />
+      <span className="min-w-0 truncate">{line}…</span>
+      <span className="font-normal text-muted-foreground">{seconds}s</span>
     </p>
   );
 }
@@ -114,6 +115,7 @@ export function AssistantChat({
     onError: (err) => console.error("[assistant] chat error:", err),
   });
   const pending = pendingApproval(messages);
+  const activityLine = useActivityLine(messages);
 
   const busyHere = status === "submitted" || status === "streaming";
   const activity = useAssistantActivity(workspaceSlug);
@@ -202,10 +204,16 @@ export function AssistantChat({
                   </div>
                 </div>
               ) : (
-                messages.map((message) => <AgentChatMessage key={message.id} message={message} />)
+                messages.map((message, i) => (
+                  <AgentChatMessage
+                    key={message.id}
+                    live={busyHere && i === messages.length - 1}
+                    message={message}
+                  />
+                ))
               )}
 
-              {(busyHere || runningElsewhere) && <Working key={messages.length} />}
+              {(busyHere || runningElsewhere) && <Working line={activityLine} />}
 
               {error && (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4">

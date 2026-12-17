@@ -9,7 +9,7 @@ import type { mailJobOutput, mailJobsOutput, subscriptionsAcrossOutput } from ".
 import type { WorkspaceCtx } from "./scope";
 
 const EXACT_SAMPLES = 20;
-const SCAN_WAIT_MS = 25_000;
+const SCAN_WAIT_MS = 12_000;
 const MAX_LISTED_SENDERS = 150;
 
 type Job = Output<typeof mailJobOutput>;
@@ -102,6 +102,9 @@ export async function findSubscriptions(
   return {
     scanned: found.scanned,
     stillScanning: found.scanning,
+    ...(found.scanning > 0 && {
+      note: "The rest is still being scanned in the background, which can take several minutes. Do not call this again in this turn. Answer with what is here, say it is partial, and tell the user the progress shows above and to ask again when it finishes.",
+    }),
     count: found.senders.length,
     senders: found.senders.slice(0, MAX_LISTED_SENDERS).map((s) => ({
       senderEmail: s.senderEmail,

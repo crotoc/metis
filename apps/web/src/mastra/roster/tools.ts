@@ -927,7 +927,7 @@ export const TOOLS = {
     sensitive: false,
     label: "Find subscriptions",
     description:
-      "List the newsletters and mailing lists in every mailbox at once, from a scan of the newest few thousand inbox emails of each, with how many emails each sender has there. The first scan of a mailbox runs in the background and can take a few minutes; stillScanning says how many mailboxes are not finished.",
+      "List the newsletters and mailing lists in every mailbox at once, from a background scan of each inbox, with how many emails each sender has there. The first scan of a mailbox runs in the background and can take a few minutes; stillScanning says how many mailboxes are not finished.",
     requires: null,
     ctx: { workspaceId },
     input: findSubscriptionsFields,

@@ -60,6 +60,7 @@ import {
 } from "@/types/mail";
 import { MAIL_JOB_ACTIONS, MAIL_JOB_STATUSES, SENDER_CLEANUPS } from "@/types/mail-job";
 import { PREFLIGHT_WARNING_KINDS } from "@/types/preflight";
+import { SENDER_SCAN_STATUSES } from "@/types/sender-scan";
 import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
   WORKSPACE_AI_POLICIES,
@@ -142,6 +143,17 @@ export const workspaceScopeSchema = z.object({
 
 export const mailJobInputSchema = workspaceScopeSchema.extend({ jobId: z.string().min(1) });
 export const mailJobOutputSchema = z.object({ job: mailJobViewSchema.nullable() });
+export const senderScansOutputSchema = z.object({
+  scans: z.array(
+    z.object({
+      mailbox: z.string(),
+      status: z.enum(SENDER_SCAN_STATUSES),
+      scanned: z.number(),
+      senders: z.number(),
+      error: z.string().optional(),
+    }),
+  ),
+});
 export const listMailJobsOutputSchema = z.object({ jobs: z.array(mailJobViewSchema) });
 export const mailboxScopeSchema = workspaceScopeSchema.extend({
   mailboxSlug: z.string().min(1),

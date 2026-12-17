@@ -1,15 +1,23 @@
 "use client";
 
+import { cn } from "@metis/ui/lib/utils";
 import { isToolUIPart, type UIMessage } from "ai";
-import { CalendarDays, File, Mail, UserRound } from "lucide-react";
-import { Fragment } from "react";
+import { Brain, CalendarDays, ChevronRight, File, Mail, UserRound } from "lucide-react";
+import { Fragment, useState } from "react";
 
 import { hasReferences } from "@/ai/references";
 import { TURN_PART_TYPE, turnEnvelopeSchema } from "@/ai/turn";
 
 import { Message, MessageContent, MessageResponse } from "../ai-elements/message";
 import { MailJobProgress } from "../mail-jobs/mail-job-progress";
-import { AgentToolGroup, type AnyToolPart, bulkJobId, isInternalTool } from "./agent-tool-call";
+import { ScanProgress } from "../mail-jobs/scan-progress";
+import {
+  AgentToolGroup,
+  type AnyToolPart,
+  bulkJobId,
+  isInternalTool,
+  scansSubscriptions,
+} from "./agent-tool-call";
 import { ReferenceText } from "./references/reference-text";
 import { AttachmentChips } from "./turn-attachments";
 
@@ -74,7 +82,40 @@ function toBlocks(parts: UIMessage["parts"]): Block[] {
   return blocks;
 }
 
-export function AgentChatMessage({ message }: { message: UIMessage }) {
+function Thinking({ text, live }: { text: string; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="not-prose my-1 text-xs">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+      >
+        <Brain className={cn("size-3.5", live && "animate-pulse text-brand-text")} />
+        {live ? "Thinking" : "Thought"}
+        <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
+      </button>
+      {(open || live) && (
+        <p
+          className={cn(
+            "mt-0.5 ml-6 whitespace-pre-wrap wrap-anywhere text-muted-foreground",
+            !open && "line-clamp-3",
+          )}
+        >
+          {open ? text : text.slice(-240)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function AgentChatMessage({
+  message,
+  live = false,
+}: {
+  message: UIMessage;
+  live?: boolean;
+}) {
   return (
     <Message from={message.role}>
       <MessageContent>
@@ -88,7 +129,8 @@ export function AgentChatMessage({ message }: { message: UIMessage }) {
             });
             return (
               <Fragment key={first.toolCallId}>
-                <AgentToolGroup parts={block.parts} />
+                <AgentToolGroup live={live} parts={block.parts} />
+                {block.parts.some(scansSubscriptions) && <ScanProgress active={live} />}
                 {jobs.map((jobId) => (
                   <MailJobProgress key={jobId} jobId={jobId} />
                 ))}
@@ -106,6 +148,16 @@ export function AgentChatMessage({ message }: { message: UIMessage }) {
                 icon={turn.icon}
                 key={`${message.id}-turn${index}`}
                 variant="transcript"
+              />
+            );
+          }
+          if (part.type === "reasoning") {
+            if (!part.text.trim()) return null;
+            return (
+              <Thinking
+                key={`${message.id}-r${index}`}
+                live={live && index === message.parts.length - 1}
+                text={part.text}
               />
             );
           }

@@ -16,7 +16,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 
 import { isOneOf, isRecord, keysOf } from "@/lib/guards";
 import type { Approval, Names } from "@/mastra/roster/entry";
@@ -196,6 +196,24 @@ function rowText(part: AnyToolPart, copy: ToolCopy, status: RowStatus): ReactNod
   return copy.success;
 }
 
+function useElapsed(running: boolean): number | null {
+  const [seen] = useState(() => (running ? Date.now() : null));
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  useEffect(() => {
+    if (!running || seen === null) return;
+    const timer = setInterval(() => setElapsed(Date.now() - seen), 200);
+    return () => {
+      clearInterval(timer);
+      setElapsed(Date.now() - seen);
+    };
+  }, [running, seen]);
+  return elapsed;
+}
+
+function summaryOf(fields: { label: string; value: string }[]): string {
+  return clip(fields.map((f) => `${f.label}: ${f.value}`).join(" · "), 140);
+}
+
 function ToolRow({ part, names }: { part: AnyToolPart; names: ResourceNames }) {
   const [open, setOpen] = useState(false);
   const copy = toolCopy(part, namesOf(names));
@@ -203,22 +221,36 @@ function ToolRow({ part, names }: { part: AnyToolPart; names: ResourceNames }) {
   const input = describeFields(part.input, names);
   const output = status === "done" ? describeFields(part.output, names) : [];
   const hasDetail = input.length > 0 || output.length > 0;
+  const elapsed = useElapsed(status === "running");
+  const summary = summaryOf(input);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger
         disabled={!hasDetail}
         className={cn(
-          "group/row inline-flex max-w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground transition-colors enabled:hover:bg-hover",
+          "group/row flex w-full min-w-0 items-start gap-2 rounded-md px-1.5 py-1 text-left text-[13px] text-foreground transition-colors enabled:hover:bg-hover",
           (status === "error" || status === "denied") && "text-destructive-text",
         )}
       >
-        <StatusIcon icon={copy.icon} status={status} />
-        <span className={cn("min-w-0 truncate", status === "running" && "animate-pulse")}>
-          {rowText(part, copy, status)}
+        <span className={cn("mt-0.5", status === "done" && "text-brand-text")}>
+          <StatusIcon icon={copy.icon} status={status} />
         </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{rowText(part, copy, status)}</span>
+          {summary && (
+            <span className="block truncate text-xs text-muted-foreground">
+              <code className="font-mono text-[11px]">{getToolName(part)}</code> · {summary}
+            </span>
+          )}
+        </span>
+        {elapsed !== null && (
+          <span className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums">
+            {(elapsed / 1000).toFixed(1)}s
+          </span>
+        )}
         {hasDetail && (
-          <ChevronRight className="size-3 shrink-0 text-faint transition-transform group-data-panel-open/row:rotate-90" />
+          <ChevronRight className="mt-1 size-3 shrink-0 text-faint transition-transform group-data-panel-open/row:rotate-90" />
         )}
       </CollapsibleTrigger>
       {hasDetail && (
@@ -244,45 +276,58 @@ export function bulkJobId(part: AnyToolPart): string | null {
   return asString(asRecord(part.input)?.jobId) ?? null;
 }
 
+export function scansSubscriptions(part: AnyToolPart): boolean {
+  return getToolName(part) === "findSubscriptions";
+}
+
 const INTERNAL_TOOLS = new Set(["search_tools", "load_tool"]);
 
 export function isInternalTool(part: AnyToolPart): boolean {
   return INTERNAL_TOOLS.has(getToolName(part));
 }
 
-export function AgentToolGroup({ parts }: { parts: AnyToolPart[] }) {
+const SHOWN_WHEN_DONE = 4;
+
+export function AgentToolGroup({ parts, live = false }: { parts: AnyToolPart[]; live?: boolean }) {
   const names = useResourceNames();
-  const [open, setOpen] = useState(false);
-  const last = parts.at(-1);
-  if (!last) return null;
-  if (parts.length === 1) {
-    return (
-      <div className="not-prose my-1">
-        <ToolRow names={names} part={last} />
-      </div>
-    );
-  }
-  const running = parts.some((p) => rowStatus(p) === "running");
+  const [all, setAll] = useState(false);
   const failed = parts.filter((p) => rowStatus(p) === "error").length;
+  const hidden = live || all ? 0 : Math.max(0, parts.length - SHOWN_WHEN_DONE);
 
   return (
-    <div className="not-prose my-1">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="group/group flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-faint transition-colors hover:bg-hover hover:text-muted-foreground">
-          <ChevronRight className="size-3 transition-transform group-data-panel-open/group:rotate-90" />
-          {plural(parts.length, "tool call")}
+    <div className="not-prose my-1.5 border-border border-l-2 pl-2">
+      {(hidden > 0 || all) && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+        >
+          <ChevronRight className={cn("size-3 transition-transform", all && "rotate-90")} />
+          {all ? "Show fewer steps" : plural(hidden, "earlier step")}
           {failed > 0 && <span className="text-destructive-text">· {failed} failed</span>}
-          {running && <Spinner className="size-3" />}
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {parts.slice(0, -1).map((part) => (
-            <ToolRow key={part.toolCallId} names={names} part={part} />
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
-      <ToolRow names={names} part={last} />
+        </button>
+      )}
+      {parts.slice(hidden).map((part) => (
+        <ToolRow key={part.toolCallId} names={names} part={part} />
+      ))}
     </div>
   );
+}
+
+export function useActivityLine(messages: readonly UIMessage[]): string {
+  const names = useResourceNames();
+  const last = messages.at(-1);
+  if (!last || last.role !== "assistant") return "Reading your message";
+  const tools = last.parts.filter(isToolUIPart);
+  const running = tools.filter((p) => rowStatus(p) === "running");
+  const current = running.at(-1);
+  if (current) {
+    const text = rowText(current, toolCopy(current, namesOf(names)), "running");
+    const label = typeof text === "string" ? text.replace(/\.+$/, "") : "Working";
+    return running.length > 1 ? `${label} (${running.length} at once)` : label;
+  }
+  if (last.parts.at(-1)?.type === "text") return "Writing the answer";
+  return tools.length > 0 ? "Thinking about the next step" : "Thinking";
 }
 
 export type PendingApproval = AnyToolPart & {
