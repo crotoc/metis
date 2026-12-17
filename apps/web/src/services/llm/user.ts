@@ -77,3 +77,13 @@ export async function getLlm(userId: string | null): Promise<LlmDriver> {
   if (ownKeyRequired(row?.email)) throw new OwnAiKeyRequiredError();
   return getInstanceLlm();
 }
+
+export async function withoutAiKey(userId: string): Promise<Response | null> {
+  try {
+    await getLlm(userId);
+    return null;
+  } catch (err) {
+    if (!(err instanceof OwnAiKeyRequiredError)) throw err;
+    return Response.json({ error: err.clientMessage }, { status: 403 });
+  }
+}
