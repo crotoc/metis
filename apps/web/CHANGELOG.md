@@ -47,6 +47,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 ### Fixed
 
 - On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
+- Approving an action in a chat continues when the assistant asked for several at once, such as deleting emails from more than one mailbox. It used to stay on "Approved, running..." without doing anything.
 - Forwarding a message from the mail app includes its attachments, up to 25 MB in total; they show in the composer, where you can remove any before sending. Files that are too big or can't be fetched are named in a notice, and a file that can't be fetched can be retried without leaving the forward.
 - An expired or already used password reset link shows "This reset link is invalid or has expired." instead of an empty form.
 - Compact summary cards on message rows and above an opened message no longer overlap the date or the next pane when the space is narrow, such as with a message or the agent open: they show fewer details and their buttons become icons until there is room.
