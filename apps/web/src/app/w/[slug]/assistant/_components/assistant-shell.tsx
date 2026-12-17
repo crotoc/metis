@@ -45,6 +45,7 @@ import { usePanelRef } from "react-resizable-panels";
 import { toast } from "sonner";
 
 import { IconButton } from "@/components/icon-button";
+import { BackgroundJobs } from "@/components/mail-jobs/background-jobs";
 import { MobileAsideTrigger, ResponsiveAside } from "@/components/mobile-aside";
 import { SearchInput } from "@/components/search-input";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -314,6 +315,7 @@ export function AssistantShell({
             {scope}
           </p>
         </div>
+        <BackgroundJobs />
       </header>
       <div className="min-h-0 flex-1">{children}</div>
     </div>

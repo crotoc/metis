@@ -10,7 +10,7 @@ import type { ImapCredentials } from "@/connections/types";
 import { smtpLogin } from "@/connections/types";
 import { bind } from "@/lib/bind";
 import { keysOf } from "@/lib/guards";
-import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
+import { isPlainTerm, type ParserAst, type TagToken, tagKey, tagText } from "@/search/ast";
 import { parseSearchDate } from "@/search/dates";
 import {
   compileWith,
@@ -61,6 +61,8 @@ export function imapMail(credentials: ImapCredentials, from: string): MailAdapte
       listAllInFolder,
       batchDelete,
       archiveMessage,
+      batchArchive: (c, ids) => batchMove(c, ids, "archive"),
+      searchIds,
       restoreMessage,
       createDraft: (c, payload) => createDraft(c, payload, from),
       updateDraft: (c, id, payload) => updateDraft(c, id, payload, from),
@@ -465,6 +467,31 @@ async function searchAst(
   };
 }
 
+async function searchIds(
+  credentials: ImapCredentials,
+  ast: ParserAst,
+  timeZone: string,
+  limit: number,
+): Promise<string[] | null> {
+  const { folders, rest } = searchFolders(ast);
+  const plan = planPushdown(rest, compileWith(imapDialect(timeZone)));
+  if (plan.residual) return null;
+  const query = plan.native.length > 0 ? mergeAnd(plan.native) : { all: true };
+  const ids: string[] = [];
+  for (const folder of folders) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one IMAP connection selects one folder at a time
+    const found = await withImapMailbox(credentials, folder, async (ctx, path) => {
+      const uidValidity = uidValidityOf(ctx);
+      return (await searchUids(ctx, query)).map((uid) =>
+        encodeMessageId({ path, uidValidity, uid }),
+      );
+    });
+    ids.push(...found.toReversed());
+    if (ids.length >= limit) break;
+  }
+  return ids.slice(0, limit);
+}
+
 interface TextPart {
   part: string;
   charset?: string;
@@ -717,10 +744,18 @@ async function batchDelete(
   credentials: ImapCredentials,
   ids: string[],
 ): Promise<Map<string, string>> {
+  return batchMove(credentials, ids, "trash");
+}
+
+async function batchMove(
+  credentials: ImapCredentials,
+  ids: string[],
+  destination: "trash" | "archive",
+): Promise<Map<string, string>> {
   const grouped = groupByPath(ids);
   const movedIds = new Map<string, string>();
   await withImap(credentials, async (ctx) => {
-    const trash = ctx.path("trash");
+    const target = ctx.path(destination);
     /* oxlint-disable eslint/no-await-in-loop -- one IMAP connection selects one folder at a time */
     for (const [path, refs] of grouped) {
       const lock = await ctx.lock(path);
@@ -735,12 +770,12 @@ async function batchDelete(
       try {
         assertUidValidity(ctx, refs);
         const uids = uidsOf(refs);
-        if (path === trash) {
-          await ctx.client.messageDelete(uids, { uid: true });
+        if (path === target) {
+          if (destination === "trash") await ctx.client.messageDelete(uids, { uid: true });
         } else {
-          const moved = await ctx.client.messageMove(uids, trash, { uid: true });
+          const moved = await ctx.client.messageMove(uids, target, { uid: true });
           if (!moved) {
-            throw new Error(`Could not move the messages to ${trash}`);
+            throw new Error(`Could not move the messages to ${target}`);
           }
           if (moved.uidValidity !== undefined) {
             for (const ref of refs) {
@@ -748,7 +783,7 @@ async function batchDelete(
               if (uid === undefined) continue;
               movedIds.set(
                 encodeMessageId(ref),
-                encodeMessageId({ path: trash, uidValidity: String(moved.uidValidity), uid }),
+                encodeMessageId({ path: target, uidValidity: String(moved.uidValidity), uid }),
               );
             }
           }

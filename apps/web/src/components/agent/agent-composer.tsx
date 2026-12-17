@@ -19,8 +19,15 @@ import {
   PromptInputFooter,
   PromptInputSubmit,
 } from "@/components/ai-elements/prompt-input";
+import { MailJobApproval } from "@/components/mail-jobs/mail-job-progress";
 
-import { describeFields, FieldList, type PendingApproval, toolCopy } from "./agent-tool-call";
+import {
+  bulkJobId,
+  describeFields,
+  FieldList,
+  type PendingApproval,
+  toolCopy,
+} from "./agent-tool-call";
 import { namesOf, useResourceNames } from "./resource-names";
 
 export type ApprovalResponder = (args: { id: string; approved: boolean; reason?: string }) => void;
@@ -96,7 +103,8 @@ function ApprovalCard({
   }, []);
 
   const copy = toolCopy(pending, namesOf(names));
-  const fields = describeFields(pending.input, names);
+  const jobId = bulkJobId(pending);
+  const fields = jobId ? [] : describeFields(pending.input, names);
 
   return (
     <section
@@ -106,14 +114,20 @@ function ApprovalCard({
       <div className="flex items-start gap-2">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-medium text-foreground">
-            {copy.approval?.title ?? "Approve this before it runs"}
-          </p>
-          {copy.approval?.details.map((line) => (
-            <p className="mt-0.5 text-xs text-muted-foreground" key={line}>
-              {line}
-            </p>
-          ))}
+          {jobId ? (
+            <MailJobApproval jobId={jobId} />
+          ) : (
+            <>
+              <p className="text-[13px] font-medium text-foreground">
+                {copy.approval?.title ?? "Approve this before it runs"}
+              </p>
+              {copy.approval?.details.map((line) => (
+                <p className="mt-0.5 text-xs text-muted-foreground" key={line}>
+                  {line}
+                </p>
+              ))}
+            </>
+          )}
         </div>
       </div>
       {fields.length > 0 && (

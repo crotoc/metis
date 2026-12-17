@@ -50,6 +50,7 @@ import {
 } from "@/server/schema";
 import { themeSourceSchema } from "@/server/schema";
 import { MAIL_SIGNATURE_SCOPES } from "@/types/mail";
+import { MAIL_JOB_ACTIONS, MAIL_JOB_STATUSES } from "@/types/mail-job";
 import { STEP_CATEGORIES } from "@/workflow/steps/types";
 
 import { eventRecord, fileChangeRecord, fileRecord } from "./records";
@@ -57,6 +58,28 @@ import { eventRecord, fileChangeRecord, fileRecord } from "./records";
 export * from "./records";
 
 export const movedOutput = z.object({ id: z.string() });
+
+export const mailJobOutput = z.object({
+  jobId: z.string(),
+  action: z.enum(MAIL_JOB_ACTIONS),
+  title: z.string(),
+  status: z.enum(MAIL_JOB_STATUSES),
+  total: z.number(),
+  done: z.number(),
+  failed: z.number(),
+  mailboxes: z.array(
+    z.object({
+      mailbox: z.string(),
+      count: z.number(),
+      failed: z.number(),
+      error: z.string().optional(),
+      capped: z.boolean().optional(),
+    }),
+  ),
+  samples: z.array(z.object({ mailbox: z.string(), from: z.string(), subject: z.string() })),
+});
+
+export const mailJobsOutput = z.object({ jobs: z.array(mailJobOutput) });
 
 export const trashedOutput = z.object({ ids: z.array(z.string()) });
 

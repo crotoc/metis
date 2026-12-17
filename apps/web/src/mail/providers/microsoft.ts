@@ -7,7 +7,7 @@ import type {
 
 import { bind } from "@/lib/bind";
 import { errorStatus } from "@/lib/token-map";
-import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
+import { isPlainTerm, type ParserAst, type TagToken, tagKey, tagText } from "@/search/ast";
 import {
   compileWith,
   type Dialect,
@@ -49,6 +49,8 @@ export function microsoftMail(accessToken: string): MailAdapter {
       listAllInFolder,
       batchDelete,
       archiveMessage,
+      batchArchive: (token, ids) => batchMove(token, ids, "archive"),
+      searchIds,
       restoreMessage,
       createDraft,
       updateDraft,
@@ -464,6 +466,34 @@ async function searchAst(
   };
 }
 
+async function searchIds(
+  accessToken: string,
+  astQuery: ParserAst,
+  _timeZone: string,
+  limit: number,
+): Promise<string[] | null> {
+  const folder = endpointFolder(astQuery);
+  const query = folder ? withoutTopLevel(astQuery, "mail-folder") : astQuery;
+  const plan = planPushdown(query, compileWith(kqlDialect));
+  if (plan.residual) return null;
+  const client = getGraphClient(accessToken);
+  const base = client
+    .api(folder ? `/me/mailFolders/${FOLDER_MAP[folder]}/messages` : "/me/messages")
+    .select("id")
+    .top(Math.min(250, limit));
+  const kql = plan.native.join(" AND ").replaceAll('"', '\\"');
+  let page: MessagePage = await (kql ? base.search(`"${kql}"`) : base).get();
+  const ids: string[] = [];
+  while (true) {
+    for (const message of page.value ?? []) if (message.id) ids.push(message.id);
+    const next = page["@odata.nextLink"];
+    if (!next || ids.length >= limit) break;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each page comes from the previous page's nextLink
+    page = await client.api(next).get();
+  }
+  return ids.slice(0, limit);
+}
+
 function endpointFolder(query: AstSearch<Email>["query"]): MailFolder | null {
   const [value] = topLevelValues(query, "mail-folder");
   const folder = value?.toLowerCase() ?? "";
@@ -511,6 +541,14 @@ interface GraphBatchResponse {
 }
 
 async function batchDelete(accessToken: string, ids: string[]): Promise<Map<string, string>> {
+  return batchMove(accessToken, ids, "deleteditems");
+}
+
+async function batchMove(
+  accessToken: string,
+  ids: string[],
+  destinationId: "deleteditems" | "archive",
+): Promise<Map<string, string>> {
   const client = getGraphClient(accessToken);
   const movedIds = new Map<string, string>();
 
@@ -521,7 +559,7 @@ async function batchDelete(accessToken: string, ids: string[]): Promise<Map<stri
       method: "POST",
       url: `/me/messages/${id}/move`,
       headers: { "Content-Type": "application/json" },
-      body: { destinationId: "deleteditems" },
+      body: { destinationId },
     }));
 
     // oxlint-disable-next-line eslint/no-await-in-loop -- $batch requests of Graph's 20-request maximum run in order and stop at the first failure
@@ -530,7 +568,7 @@ async function batchDelete(accessToken: string, ids: string[]): Promise<Map<stri
     const failed = (data.responses ?? []).filter((r) => r.status >= 400);
     if (failed.length > 0) {
       throw new Error(
-        `Microsoft Graph error: failed to delete ${failed.length} of ${chunk.length} message(s) (${failed.map((r) => r.status).join(", ")})`,
+        `Microsoft Graph error: failed to move ${failed.length} of ${chunk.length} message(s) (${failed.map((r) => r.status).join(", ")})`,
       );
     }
     for (const response of data.responses ?? []) {

@@ -31,6 +31,12 @@ import {
   UNSUBSCRIBE_METHODS,
   UNSUBSCRIBE_STATUSES,
 } from "@/types/mail";
+import {
+  MAIL_JOB_ACTIONS,
+  MAIL_JOB_STATUSES,
+  type MailJobSample,
+  type MailJobTarget,
+} from "@/types/mail-job";
 import type { PreflightWarning } from "@/types/preflight";
 import type { ThreadSummary } from "@/types/thread-summary";
 import { USER_LLM_PROVIDERS } from "@/types/user-llm";
@@ -483,6 +489,35 @@ export const mailUnsubscribe = sqliteTable(
   (table) => [
     index("mail_unsubscribe_mailbox_idx").on(table.mailboxId),
     uniqueIndex("mail_unsubscribe_mailbox_sender_idx").on(table.mailboxId, table.senderEmail),
+  ],
+);
+
+export const mailJob = sqliteTable(
+  "mail_job",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authSchemas.user.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    action: text("action", { enum: MAIL_JOB_ACTIONS }).notNull(),
+    title: text("title").notNull(),
+    viaAi: bool("via_ai").notNull(),
+    status: text("status", { enum: MAIL_JOB_STATUSES }).notNull(),
+    targets: text("targets", { mode: "json" }).$type<MailJobTarget[]>().notNull(),
+    samples: text("samples", { mode: "json" }).$type<MailJobSample[]>().notNull(),
+    total: integer("total").notNull(),
+    done: integer("done").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    leaseUntil: timestamp("lease_until"),
+    createdAt: timestamp("created_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (table) => [
+    index("mail_job_owner_idx").on(table.userId, table.workspaceId, table.createdAt),
+    index("mail_job_status_idx").on(table.status),
   ],
 );
 

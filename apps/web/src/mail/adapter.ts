@@ -1,5 +1,6 @@
 import type { ConnectionAuth, MailProvider } from "@/connections/types";
 import { gatewayCredentials, imapCredentials, oauthToken } from "@/connections/types";
+import type { ParserAst } from "@/search/ast";
 import type { AstSearch } from "@/search/types";
 import type {
   Attachment,
@@ -40,6 +41,8 @@ export interface MailAdapter {
   listAllInFolder(folder: MailFolder): Promise<string[]>;
   batchDelete(ids: string[]): Promise<Map<string, string>>;
   archiveMessage(id: string): Promise<string>;
+  batchArchive?(ids: string[]): Promise<Map<string, string>>;
+  searchIds?(query: ParserAst, timeZone: string, limit: number): Promise<string[] | null>;
   restoreMessage(id: string): Promise<string>;
   createDraft(payload: DraftPayload): Promise<{ id: string }>;
   updateDraft(draftId: string, payload: DraftPayload): Promise<{ id: string }>;

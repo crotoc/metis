@@ -3,7 +3,7 @@ import { decodeHTML } from "entities";
 
 import { bind } from "@/lib/bind";
 import { errorStatus } from "@/lib/token-map";
-import { isPlainTerm, type TagToken, tagKey, tagText } from "@/search/ast";
+import { isPlainTerm, type ParserAst, type TagToken, tagKey, tagText } from "@/search/ast";
 import { parseSearchDate } from "@/search/dates";
 import { compileWith, type Dialect, planPushdown } from "@/search/pushdown";
 import { type AstSearch, SEARCH_PAGE_SIZE } from "@/search/types";
@@ -30,10 +30,12 @@ export function gmailMail(accessToken: string): MailAdapter {
       deleteMessage,
       starMessage,
       markRead,
-      batchMarkRead: async (token, ids, read) => {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time stays inside Gmail's per-user rate limit for large selections
-        for (const id of ids) await markRead(token, id, read);
-      },
+      batchMarkRead: (token, ids, read) =>
+        batchModify(
+          token,
+          ids,
+          read ? { removeLabelIds: ["UNREAD"] } : { addLabelIds: ["UNREAD"] },
+        ),
       search,
       searchAst,
       getRaw,
@@ -41,6 +43,11 @@ export function gmailMail(accessToken: string): MailAdapter {
       listAllInFolder,
       batchDelete,
       archiveMessage,
+      batchArchive: async (token, ids) => {
+        await batchModify(token, ids, { removeLabelIds: ["INBOX"] });
+        return new Map();
+      },
+      searchIds,
       restoreMessage,
       createDraft,
       updateDraft,
@@ -230,6 +237,39 @@ async function searchAst(
     emails: await astSearch.accept(plan.residual, page.emails),
     nextPageToken: page.nextPageToken,
   };
+}
+
+async function searchIds(
+  accessToken: string,
+  query: ParserAst,
+  timeZone: string,
+  limit: number,
+): Promise<string[] | null> {
+  const dialect = gmailDialect(timeZone);
+  const compile = compileWith({
+    ...dialect,
+    leaf: (tag) => {
+      const pushed = dialect.leaf(tag);
+      return pushed && { ...pushed, exact: true };
+    },
+  });
+  const plan = planPushdown(query, compile);
+  if (plan.residual) return null;
+  const gmail = getGmailClient(accessToken);
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each page needs the previous page's token
+    const { data } = await gmail.users.messages.list({
+      userId: "me",
+      q: plan.native.join(" "),
+      maxResults: Math.min(500, limit - ids.length),
+      pageToken,
+    });
+    for (const message of data.messages ?? []) if (message.id) ids.push(message.id);
+    pageToken = data.nextPageToken ?? undefined;
+  } while (pageToken && ids.length < limit);
+  return ids;
 }
 
 async function listPage(
@@ -747,19 +787,23 @@ async function listAllInFolder(accessToken: string, folder: MailFolder): Promise
   return ids;
 }
 
-async function batchDelete(accessToken: string, ids: string[]): Promise<Map<string, string>> {
+async function batchModify(
+  accessToken: string,
+  ids: string[],
+  labels: { addLabelIds?: string[]; removeLabelIds?: string[] },
+): Promise<void> {
   const gmail = getGmailClient(accessToken);
   for (let i = 0; i < ids.length; i += 1000) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- batches of the API's 1000-id maximum run in order and stop at the first failure
     await gmail.users.messages.batchModify({
       userId: "me",
-      requestBody: {
-        ids: ids.slice(i, i + 1000),
-        addLabelIds: ["TRASH"],
-        removeLabelIds: ["INBOX"],
-      },
+      requestBody: { ids: ids.slice(i, i + 1000), ...labels },
     });
   }
+}
+
+async function batchDelete(accessToken: string, ids: string[]): Promise<Map<string, string>> {
+  await batchModify(accessToken, ids, { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX"] });
   return new Map();
 }
 

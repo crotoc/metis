@@ -32,6 +32,7 @@ import {
 } from "./runtime-context";
 import { mapStreamError } from "./stream-error";
 import { applyTurnEnvelopes } from "./turn-envelope";
+import { workspaceSnapshot } from "./workspace-snapshot";
 
 export type ChatStream = Awaited<ReturnType<typeof handleChatStream>>;
 
@@ -189,10 +190,11 @@ export async function streamWorkspaceChat(
   const requestContext = await workspaceRequestContext(session, headers);
   if (!requestContext) return null;
 
-  const legend = await referenceLegend(
-    workspaceCtxReferenceScope(getAgentScope(requestContext).ws, WORKSPACE_REFERENCE_TYPES),
-    turn.messages,
-  );
+  const { ws } = getAgentScope(requestContext);
+  const [legend, snapshot] = await Promise.all([
+    referenceLegend(workspaceCtxReferenceScope(ws, WORKSPACE_REFERENCE_TYPES), turn.messages),
+    workspaceSnapshot(ws, turn.messages.length <= 1),
+  ]);
 
   return handleChatStream({
     mastra,
@@ -204,7 +206,10 @@ export async function streamWorkspaceChat(
     },
     defaultOptions: {
       requestContext,
-      context: legend ? [{ role: "system", content: legend }] : undefined,
+      context: [
+        { role: "system", content: snapshot },
+        ...(legend ? [{ role: "system" as const, content: legend }] : []),
+      ],
       memory: {
         thread: turn.threadExists
           ? turn.threadId

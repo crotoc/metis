@@ -19,6 +19,7 @@ import workflowRecords from "./0015_workflow_records";
 import gatewayServers from "./0016_gateway_servers";
 import signupAllowedEmails from "./9001_signup_allowed_emails";
 import userLlm from "./9002_user_llm";
+import mailJob from "./9003_mail_job";
 
 export const MIGRATIONS: readonly Migration[] = [
   baseline,
@@ -40,4 +41,5 @@ export const MIGRATIONS: readonly Migration[] = [
   gatewayServers,
   signupAllowedEmails,
   userLlm,
+  mailJob,
 ];

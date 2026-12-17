@@ -2,12 +2,14 @@
 
 import { isToolUIPart, type UIMessage } from "ai";
 import { CalendarDays, File, Mail, UserRound } from "lucide-react";
+import { Fragment } from "react";
 
 import { hasReferences } from "@/ai/references";
 import { TURN_PART_TYPE, turnEnvelopeSchema } from "@/ai/turn";
 
 import { Message, MessageContent, MessageResponse } from "../ai-elements/message";
-import { AgentToolGroup, type AnyToolPart, isInternalTool } from "./agent-tool-call";
+import { MailJobProgress } from "../mail-jobs/mail-job-progress";
+import { AgentToolGroup, type AnyToolPart, bulkJobId, isInternalTool } from "./agent-tool-call";
 import { ReferenceText } from "./references/reference-text";
 import { AttachmentChips } from "./turn-attachments";
 
@@ -80,7 +82,18 @@ export function AgentChatMessage({ message }: { message: UIMessage }) {
           if (block.kind === "tools") {
             // oxlint-disable-next-line typescript/no-non-null-assertion --a tools block always holds at least one part
             const first = block.parts[0]!;
-            return <AgentToolGroup key={first.toolCallId} parts={block.parts} />;
+            const jobs = block.parts.flatMap((part) => {
+              const jobId = part.state === "output-available" ? bulkJobId(part) : null;
+              return jobId ? [jobId] : [];
+            });
+            return (
+              <Fragment key={first.toolCallId}>
+                <AgentToolGroup parts={block.parts} />
+                {jobs.map((jobId) => (
+                  <MailJobProgress key={jobId} jobId={jobId} />
+                ))}
+              </Fragment>
+            );
           }
           const { part, index } = block;
           if (part.type === TURN_PART_TYPE) {

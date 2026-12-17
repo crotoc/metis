@@ -35,13 +35,10 @@ export function followMoves(adapter: MailAdapter, mailboxId: string): MailAdapte
       }
       return moved;
     };
-  return {
-    ...adapter,
-    deleteMessage: follow((id) => adapter.deleteMessage(id)),
-    archiveMessage: follow((id) => adapter.archiveMessage(id)),
-    restoreMessage: follow((id) => adapter.restoreMessage(id)),
-    batchDelete: async (ids) => {
-      const moved = await adapter.batchDelete(ids);
+  const followBatch =
+    (move: (ids: string[]) => Promise<Map<string, string>>) =>
+    async (ids: string[]): Promise<Map<string, string>> => {
+      const moved = await move(ids);
       await Promise.all(
         Array.from(moved, async ([from, to]) => {
           try {
@@ -52,6 +49,14 @@ export function followMoves(adapter: MailAdapter, mailboxId: string): MailAdapte
         }),
       );
       return moved;
-    },
+    };
+  const batchArchive = adapter.batchArchive?.bind(adapter);
+  return {
+    ...adapter,
+    deleteMessage: follow((id) => adapter.deleteMessage(id)),
+    archiveMessage: follow((id) => adapter.archiveMessage(id)),
+    restoreMessage: follow((id) => adapter.restoreMessage(id)),
+    batchDelete: followBatch((ids) => adapter.batchDelete(ids)),
+    ...(batchArchive && { batchArchive: followBatch((ids) => batchArchive(ids)) }),
   };
 }

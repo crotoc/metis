@@ -4,6 +4,7 @@ import { emptyDraft } from "@/contacts/fields";
 import { truncate } from "@/lib/utils";
 import * as account from "@/ops/account";
 import * as admin from "@/ops/admin";
+import * as bulk from "@/ops/bulk";
 import * as calendar from "@/ops/calendar";
 import * as contacts from "@/ops/contacts";
 import * as drive from "@/ops/drive";
@@ -102,6 +103,9 @@ export const RUN: { [K in ToolKey]: RunEntry<K> } = {
   archiveEmail: ({ mailbox }, { id }) => mail.archive(mailbox, id),
   restoreEmail: ({ mailbox }, { id }) => mail.restore(mailbox, id),
   deleteEmails: ({ mailbox }, { ids }) => mail.trash(mailbox, ids),
+  prepareBulkMail: ({ ws }, input) => bulk.prepareBulk(ws, input),
+  runBulkMail: ({ ws }, { jobId }) => bulk.runBulk(ws, jobId),
+  listBackgroundJobs: ({ ws }) => bulk.backgroundJobs(ws),
   sendEmail: async ({ ws, mailbox }, { signature, ...draft }) =>
     shapes.toSent(
       await mail.send(mailbox, mail.senderOf(ws, mailbox), draft, {

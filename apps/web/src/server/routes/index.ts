@@ -13,6 +13,7 @@ import { driveRouter } from "./drive";
 import { drivesRouter } from "./drives";
 import { invitesRouter } from "./invites";
 import { mailRouter } from "./mail";
+import { mailJobsRouter } from "./mail-jobs";
 import { mailboxesRouter } from "./mailboxes";
 import { mcpRouter } from "./mcp";
 import { searchRouter } from "./search";
@@ -49,6 +50,7 @@ export const router = {
   user: userRouter,
   mcp: mcpRouter,
   mail: mailRouter,
+  mailJobs: mailJobsRouter,
   ai: aiRouter,
   assistant: assistantRouter,
   agentReferences: agentReferencesRouter,

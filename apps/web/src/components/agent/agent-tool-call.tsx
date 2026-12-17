@@ -237,6 +237,13 @@ function ToolRow({ part, names }: { part: AnyToolPart; names: ResourceNames }) {
   );
 }
 
+const BULK_TOOL = "runBulkMail";
+
+export function bulkJobId(part: AnyToolPart): string | null {
+  if (getToolName(part) !== BULK_TOOL) return null;
+  return asString(asRecord(part.input)?.jobId) ?? null;
+}
+
 const INTERNAL_TOOLS = new Set(["search_tools", "load_tool"]);
 
 export function isInternalTool(part: AnyToolPart): boolean {

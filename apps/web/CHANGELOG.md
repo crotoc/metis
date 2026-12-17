@@ -8,6 +8,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
+- Contains a database migration that adds a table for bulk mail jobs.
 - Contains a database migration that adds a column for the addresses allowed to sign up without an invite.
 - Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
@@ -20,6 +21,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- The Workspace Assistant deletes, archives or marks mail as read across every mailbox in one go: it fixes the exact list first, one approval card shows the real count per mailbox with the senders and subjects, and the work runs in the background with progress and a **Stop** button. **Background jobs** on the assistant page lists them.
 - While sign-up is invite only, **Dashboard → System → Instance → Sign-up** can list email addresses whose owners create their own account without an invite (`METIS_SIGNUP_ALLOWED_EMAILS` sets the starting list).
 - **Settings → AI key** lets each person run AI on their own DeepSeek, OpenAI, Anthropic or OpenRouter account. Keys are stored encrypted, checked when saved and used only for that person's requests.
 - **Dashboard → System → LLM → Others need their own key** (`METIS_LLM_REQUIRE_OWN_KEY`) keeps the server's key for the instance owner; everyone else adds their own before AI works for them.
@@ -32,6 +34,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Changed
 
+- The Workspace Assistant starts each chat knowing your mailboxes and their newest mail, and has every everyday mail tool loaded, so it answers in fewer steps.
+- Marking many Gmail messages as read takes one request instead of one per message.
 - Cloudflare Email, Resend and Amazon SES servers are one kind, mail gateways: Dashboard → System lists them all on one **Mail gateways** page, and each server's optional **Logo** picks the mark shown next to its mailboxes in the app, with a generic mark when none is set. In search and workflows, these mailboxes' provider is `gateway`.
 - The assistant's and MCP's create, update, move, rename, archive, restore, delete and send tools return the item they created or changed instead of a confirmation: the event, contact, file or folder, the message's id, the draft's id, or the ids that were deleted.
 - Checking an email for phishing through the assistant or a connected AI client counts toward the same per-user limit as the check in the mail app; a result already checked is reused without counting.

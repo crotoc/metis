@@ -74,6 +74,8 @@ import {
   listWorkflowStepsOutput,
   listWorkflowsOutput,
   listWorkspacesOutput,
+  mailJobOutput,
+  mailJobsOutput,
   markReadOutput,
   movedOutput,
   muteOutput,
@@ -164,6 +166,7 @@ import {
   moveFileFields,
   pinFolderFields,
   pinTarget,
+  prepareBulkFields,
   previewDecisionFields,
   RESUME_RUN_HINT,
   RUN_DETAIL_HINT,
@@ -862,7 +865,7 @@ export const TOOLS = {
     },
   }),
   deleteEmails: tool({
-    allowedAgents: ["workspace", "mailbox", "mcp"],
+    allowedAgents: ["mailbox", "mcp"],
     sensitive: true,
     label: "Delete emails",
     description:
@@ -880,6 +883,55 @@ export const TOOLS = {
         title: `Approve deleting ${plural(ids.length, "email")} from ${names.mailbox(ctx.mailboxId)}`,
         details: ["They move to the mailbox's trash."],
       }),
+    },
+  }),
+  prepareBulkMail: tool({
+    allowedAgents: ["workspace"],
+    sensitive: false,
+    label: "Find mail for a bulk action",
+    description:
+      "Find every email a bulk delete, archive or mark-as-read would touch, across all mailboxes at once, and fix that list. Returns a jobId, the exact count per mailbox and a few samples; nothing changes yet. Then call runBulkMail with the jobId. It is the only way to delete mail here, even a single email.",
+    requires: null,
+    ctx: { workspaceId },
+    input: prepareBulkFields,
+    output: mailJobOutput,
+    ui: {
+      icon: "Search",
+      running: ({ title }) => `Finding mail: ${title}...`,
+      done: (_input, _ctx, out) =>
+        `Found ${plural(out.total, "email")} in ${plural(out.mailboxes.length, "mailbox", "mailboxes")}`,
+    },
+  }),
+  runBulkMail: tool({
+    allowedAgents: ["workspace"],
+    sensitive: true,
+    label: "Run bulk action",
+    description:
+      "Start the bulk action prepareBulkMail prepared. The user approves it once for every mailbox together. It runs in the background: this returns as soon as it starts, and the user sees its progress.",
+    requires: null,
+    ctx: { workspaceId },
+    input: { jobId: z.string().min(1) },
+    output: mailJobOutput,
+    ui: {
+      icon: "ListChecks",
+      running: () => "Starting...",
+      done: (_input, _ctx, out) => out.title,
+      approval: () => ({ title: "Approve this bulk action", details: [] }),
+    },
+  }),
+  listBackgroundJobs: tool({
+    allowedAgents: ["workspace"],
+    sensitive: false,
+    label: "Background jobs",
+    description: "List the recent bulk mail actions and how far each one is.",
+    requires: null,
+    ctx: { workspaceId },
+    input: {},
+    output: mailJobsOutput,
+    ui: {
+      icon: "ListChecks",
+      running: () => "Checking background jobs...",
+      done: (_input, _ctx, out) => `Found ${plural(out.jobs.length, "background job")}`,
     },
   }),
   sendEmail: tool({

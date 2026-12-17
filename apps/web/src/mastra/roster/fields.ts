@@ -9,6 +9,7 @@ import {
   MAIL_FOLDERS,
   MAIL_SIGNATURE_SCOPES,
 } from "@/types/mail";
+import { MAIL_JOB_ACTIONS } from "@/types/mail-job";
 import { nodeSchema, workflowDefinitionInputSchema } from "@/workflow/schema";
 
 export const workspaceId = z
@@ -136,6 +137,42 @@ export const scheduleTarget = {
 export const attachmentTarget = {
   ...messageTarget,
   attachmentId: z.string().describe("An attachmentId from listAttachments"),
+};
+
+export const prepareBulkFields = {
+  action: z.enum(MAIL_JOB_ACTIONS),
+  title: z
+    .string()
+    .min(1)
+    .max(120)
+    .describe(
+      "What this does, in the user's language, shown to them while it runs, e.g. 'Amazon promotions'",
+    ),
+  filter: z
+    .object({
+      from: z.string().optional().describe("Sender address, domain or name"),
+      subject: z.string().optional().describe("Words in the subject"),
+      text: z.string().optional().describe("Words anywhere in the message"),
+      folder: z
+        .enum([...MAIL_FOLDERS, "any"])
+        .optional()
+        .describe("Defaults to inbox"),
+      before: z.string().optional().describe("YYYY-MM-DD, exclusive"),
+      after: z.string().optional().describe("YYYY-MM-DD, inclusive"),
+      unreadOnly: z.boolean().optional(),
+    })
+    .optional()
+    .describe("Match mail by these conditions, all of them together"),
+  mailboxIds: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe("Only these mailboxes; every mailbox when left out. Use with filter."),
+  emails: z
+    .array(z.object({ mailboxId: z.string(), ids: z.array(z.string()).min(1) }))
+    .min(1)
+    .optional()
+    .describe("Exact emails you already found, grouped by mailbox. Use instead of filter."),
 };
 
 export const subscriptionScanFields = {

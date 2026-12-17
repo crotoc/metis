@@ -58,6 +58,7 @@ import {
   UNSUBSCRIBE_METHODS,
   UNSUBSCRIBE_STATUSES,
 } from "@/types/mail";
+import { MAIL_JOB_ACTIONS, MAIL_JOB_STATUSES } from "@/types/mail-job";
 import { PREFLIGHT_WARNING_KINDS } from "@/types/preflight";
 import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
@@ -105,9 +106,36 @@ export const emailAddressSchema = z.email("Enter a valid email address").trim().
 export const okSchema = z.object({ ok: z.literal(true) });
 export const successSchema = z.object({ success: z.literal(true) });
 
+export const mailJobViewSchema = z.object({
+  id: z.string(),
+  action: z.enum(MAIL_JOB_ACTIONS),
+  title: z.string(),
+  status: z.enum(MAIL_JOB_STATUSES),
+  total: z.number(),
+  done: z.number(),
+  failed: z.number(),
+  createdAt: z.string(),
+  mailboxes: z.array(
+    z.object({
+      mailbox: z.string(),
+      count: z.number(),
+      done: z.number(),
+      failed: z.number(),
+      error: z.string().optional(),
+      capped: z.boolean().optional(),
+    }),
+  ),
+  samples: z.array(z.object({ mailbox: z.string(), from: z.string(), subject: z.string() })),
+});
+export type MailJobView = z.infer<typeof mailJobViewSchema>;
+
 export const workspaceScopeSchema = z.object({
   workspaceSlug: z.string().min(1),
 });
+
+export const mailJobInputSchema = workspaceScopeSchema.extend({ jobId: z.string().min(1) });
+export const mailJobOutputSchema = z.object({ job: mailJobViewSchema.nullable() });
+export const listMailJobsOutputSchema = z.object({ jobs: z.array(mailJobViewSchema) });
 export const mailboxScopeSchema = workspaceScopeSchema.extend({
   mailboxSlug: z.string().min(1),
 });
