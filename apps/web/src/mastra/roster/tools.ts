@@ -75,6 +75,7 @@ import {
   listWorkflowsOutput,
   listWorkspacesOutput,
   mailJobOutput,
+  subscriptionsAcrossOutput,
   mailJobsOutput,
   markReadOutput,
   movedOutput,
@@ -166,7 +167,9 @@ import {
   moveFileFields,
   pinFolderFields,
   pinTarget,
+  findSubscriptionsFields,
   prepareBulkFields,
+  prepareUnsubscribeFields,
   previewDecisionFields,
   RESUME_RUN_HINT,
   RUN_DETAIL_HINT,
@@ -919,6 +922,38 @@ export const TOOLS = {
       approval: () => ({ title: "Approve this bulk action", details: [] }),
     },
   }),
+  findSubscriptions: tool({
+    allowedAgents: ["workspace"],
+    sensitive: false,
+    label: "Find subscriptions",
+    description:
+      "List the newsletters and mailing lists in every mailbox at once, from a scan of the newest few thousand inbox emails of each, with how many emails each sender has there. The first scan of a mailbox runs in the background and can take a few minutes; stillScanning says how many mailboxes are not finished.",
+    requires: null,
+    ctx: { workspaceId },
+    input: findSubscriptionsFields,
+    output: subscriptionsAcrossOutput,
+    ui: {
+      icon: "MailMinus",
+      running: () => "Scanning for subscriptions...",
+      done: (_input, _ctx, out) => `Found ${plural(out.count, "mailing list")}`,
+    },
+  }),
+  prepareUnsubscribe: tool({
+    allowedAgents: ["workspace"],
+    sensitive: false,
+    label: "Prepare unsubscribe",
+    description:
+      "Fix the list of senders to unsubscribe from, across every mailbox they write to, and what happens to their old and future mail. Returns a jobId; nothing changes yet. Then call runBulkMail with the jobId.",
+    requires: null,
+    ctx: { workspaceId },
+    input: prepareUnsubscribeFields,
+    output: mailJobOutput,
+    ui: {
+      icon: "MailMinus",
+      running: ({ title }) => `Preparing: ${title}...`,
+      done: (_input, _ctx, out) => `Prepared ${plural(out.total, "unsubscribe")}`,
+    },
+  }),
   listBackgroundJobs: tool({
     allowedAgents: ["workspace"],
     sensitive: false,
@@ -1501,7 +1536,7 @@ export const TOOLS = {
     },
   }),
   listSubscriptions: tool({
-    allowedAgents: ["workspace", "workflow-workspace", "mcp"],
+    allowedAgents: ["workflow-workspace", "mcp"],
     sensitive: false,
     label: "List subscriptions",
     description:
@@ -1515,14 +1550,9 @@ export const TOOLS = {
       summary: "Find newsletters and mailing lists in a mailbox",
       instance: null,
     },
-    ui: {
-      icon: "MailMinus",
-      running: () => "Scanning for subscriptions...",
-      done: (_input, _ctx, out) => `Found ${plural(out.count, "sender")} with an unsubscribe`,
-    },
   }),
   unsubscribe: tool({
-    allowedAgents: ["workspace", "mcp"],
+    allowedAgents: ["mcp"],
     sensitive: true,
     label: "Unsubscribe",
     description:
@@ -1535,15 +1565,6 @@ export const TOOLS = {
       group: "Triage",
       summary: "Unsubscribe from newsletters and mailing lists",
       instance: null,
-    },
-    ui: {
-      icon: "MailMinus",
-      running: ({ items }) => `Unsubscribing from ${plural(items.length, "sender")}...`,
-      done: ({ items }) => `Unsubscribe handled for ${plural(items.length, "sender")}`,
-      approval: ({ items }, ctx, names) => ({
-        title: `Approve unsubscribing from ${plural(items.length, "sender")} for ${names.mailbox(ctx.mailboxId)}`,
-        details: [items.map((item) => item.senderEmail).join(", ")],
-      }),
     },
   }),
 

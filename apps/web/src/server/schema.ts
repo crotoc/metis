@@ -58,7 +58,7 @@ import {
   UNSUBSCRIBE_METHODS,
   UNSUBSCRIBE_STATUSES,
 } from "@/types/mail";
-import { MAIL_JOB_ACTIONS, MAIL_JOB_STATUSES } from "@/types/mail-job";
+import { MAIL_JOB_ACTIONS, MAIL_JOB_STATUSES, SENDER_CLEANUPS } from "@/types/mail-job";
 import { PREFLIGHT_WARNING_KINDS } from "@/types/preflight";
 import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
@@ -106,6 +106,11 @@ export const emailAddressSchema = z.email("Enter a valid email address").trim().
 export const okSchema = z.object({ ok: z.literal(true) });
 export const successSchema = z.object({ success: z.literal(true) });
 
+export const mailJobOptionsSchema = z.object({
+  cleanup: z.enum(SENDER_CLEANUPS),
+  autoArchive: z.boolean(),
+});
+
 export const mailJobViewSchema = z.object({
   id: z.string(),
   action: z.enum(MAIL_JOB_ACTIONS),
@@ -123,9 +128,11 @@ export const mailJobViewSchema = z.object({
       failed: z.number(),
       error: z.string().optional(),
       capped: z.boolean().optional(),
+      manual: z.array(z.object({ sender: z.string(), url: z.string() })).optional(),
     }),
   ),
   samples: z.array(z.object({ mailbox: z.string(), from: z.string(), subject: z.string() })),
+  options: mailJobOptionsSchema.optional(),
 });
 export type MailJobView = z.infer<typeof mailJobViewSchema>;
 
@@ -3693,6 +3700,43 @@ export const listSubscriptionsInputSchema = mailboxScopeSchema.extend({
 export const listSubscriptionsOutputSchema = z.object({
   senders: z.array(subscriptionSenderSchema),
   scanned: z.number(),
+});
+
+export const senderOverviewSchema = z.object({
+  senders: z.array(
+    z.object({
+      senderEmail: z.string(),
+      senderName: z.string().optional(),
+      count: z.number(),
+      latestDate: z.string(),
+      latestSubject: z.string(),
+      methods: z.array(unsubscribeMethodSchema),
+      entries: z.array(
+        z.object({
+          mailboxId: z.string(),
+          mailbox: z.string(),
+          messageId: z.string(),
+          count: z.number(),
+          status: unsubscribeStatusSchema.optional(),
+          autoArchive: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+  scanned: z.number(),
+  scanning: z.number(),
+  errors: z.array(z.object({ mailbox: z.string(), error: z.string() })),
+});
+export type SenderOverview = z.infer<typeof senderOverviewSchema>;
+
+export const leaveSendersInputSchema = mailboxScopeSchema.extend({
+  senderEmails: z.array(z.string().min(1)).min(1).max(1000),
+  options: mailJobOptionsSchema,
+});
+
+export const autoArchiveInputSchema = mailboxScopeSchema.extend({
+  senderEmail: z.string().min(1),
+  on: z.boolean(),
 });
 
 export const bulkUnsubscribeInputSchema = mailboxScopeSchema.extend({

@@ -34,10 +34,12 @@ import {
 import {
   MAIL_JOB_ACTIONS,
   MAIL_JOB_STATUSES,
+  type MailJobOptions,
   type MailJobSample,
   type MailJobTarget,
 } from "@/types/mail-job";
 import type { PreflightWarning } from "@/types/preflight";
+import { SENDER_SCAN_STATUSES, type ScannedSender } from "@/types/sender-scan";
 import type { ThreadSummary } from "@/types/thread-summary";
 import { USER_LLM_PROVIDERS } from "@/types/user-llm";
 import {
@@ -484,6 +486,7 @@ export const mailUnsubscribe = sqliteTable(
     senderName: text("sender_name"),
     method: text("method", { enum: UNSUBSCRIBE_METHODS }).notNull(),
     status: text("status", { enum: UNSUBSCRIBE_STATUSES }).notNull(),
+    archiveWorkspaceId: text("archive_workspace_id"),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [
@@ -491,6 +494,17 @@ export const mailUnsubscribe = sqliteTable(
     uniqueIndex("mail_unsubscribe_mailbox_sender_idx").on(table.mailboxId, table.senderEmail),
   ],
 );
+
+export const senderScan = sqliteTable("sender_scan", {
+  mailboxId: text("mailbox_id")
+    .primaryKey()
+    .references(() => mailbox.id, { onDelete: "cascade" }),
+  status: text("status", { enum: SENDER_SCAN_STATUSES }).notNull(),
+  scanned: integer("scanned").notNull().default(0),
+  senders: text("senders", { mode: "json" }).$type<ScannedSender[]>().notNull(),
+  error: text("error"),
+  updatedAt: timestamp("updated_at").notNull(),
+});
 
 export const mailJob = sqliteTable(
   "mail_job",
@@ -508,6 +522,7 @@ export const mailJob = sqliteTable(
     status: text("status", { enum: MAIL_JOB_STATUSES }).notNull(),
     targets: text("targets", { mode: "json" }).$type<MailJobTarget[]>().notNull(),
     samples: text("samples", { mode: "json" }).$type<MailJobSample[]>().notNull(),
+    options: text("options", { mode: "json" }).$type<MailJobOptions>(),
     total: integer("total").notNull(),
     done: integer("done").notNull().default(0),
     failed: integer("failed").notNull().default(0),

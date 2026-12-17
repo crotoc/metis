@@ -9,7 +9,7 @@ import {
   MAIL_FOLDERS,
   MAIL_SIGNATURE_SCOPES,
 } from "@/types/mail";
-import { MAIL_JOB_ACTIONS } from "@/types/mail-job";
+import { MAIL_JOB_ACTIONS, SENDER_CLEANUPS } from "@/types/mail-job";
 import { nodeSchema, workflowDefinitionInputSchema } from "@/workflow/schema";
 
 export const workspaceId = z
@@ -139,8 +139,36 @@ export const attachmentTarget = {
   attachmentId: z.string().describe("An attachmentId from listAttachments"),
 };
 
+export const findSubscriptionsFields = {
+  mailboxIds: z.array(z.string()).min(1).optional().describe("Every mailbox when left out"),
+};
+
+export const prepareUnsubscribeFields = {
+  title: z
+    .string()
+    .min(1)
+    .max(120)
+    .describe("What this does, in the user's language, shown to them while it runs"),
+  senderEmails: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(500)
+    .describe("senderEmail values findSubscriptions returned"),
+  mailboxIds: z.array(z.string()).min(1).optional().describe("Every mailbox when left out"),
+  cleanup: z
+    .enum(SENDER_CLEANUPS)
+    .default("keep")
+    .describe(
+      "What happens to mail from these senders already in the inbox. Keep unless the user asked to archive or delete it",
+    ),
+  autoArchive: z
+    .boolean()
+    .default(true)
+    .describe("Archive whatever these senders still send after the unsubscribe"),
+};
+
 export const prepareBulkFields = {
-  action: z.enum(MAIL_JOB_ACTIONS),
+  action: z.enum(MAIL_JOB_ACTIONS).exclude(["unsubscribe"]),
   title: z
     .string()
     .min(1)

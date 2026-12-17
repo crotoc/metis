@@ -1,48 +1,36 @@
 "use client";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@metis/ui/components/alert-dialog";
 import { Button } from "@metis/ui/components/button";
 import { ScrollArea } from "@metis/ui/components/scroll-area";
 import { cn } from "@metis/ui/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowDown,
-  ArrowUp,
-  BellOff,
-  Check,
-  ExternalLink,
-  Loader2,
-  MailX,
-  RefreshCw,
-} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, BellOff, Check, Loader2, MailX, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
+import { MailJobProgress } from "@/components/mail-jobs/mail-job-progress";
 import { MobileAsideTrigger } from "@/components/mobile-aside";
 import { useMailboxScope } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { refreshQuery } from "@/lib/query-client";
 import { formatRelativeDate } from "@/lib/utils";
-import type { UnsubscribeMethod, UnsubscribeStatus } from "@/types/mail";
+import type { MailJobView, SenderOverview } from "@/server/schema";
+import type { UnsubscribeMethod } from "@/types/mail";
+import { SENDER_CLEANUPS, type SenderCleanup } from "@/types/mail-job";
 
-interface SubscriptionSender {
-  senderEmail: string;
-  senderName?: string;
-  messageId: string;
-  count: number;
-  latestDate: string;
-  latestSubject: string;
-  methods: UnsubscribeMethod[];
-  unsubscribedStatus?: UnsubscribeStatus;
-}
+type Sender = SenderOverview["senders"][number];
 
-interface UnsubscribeResult {
-  senderEmail: string;
-  status: UnsubscribeStatus;
-  method?: UnsubscribeMethod;
-  url?: string;
-  error?: string;
-}
-
-const NO_SENDERS: SubscriptionSender[] = [];
+const NO_SENDERS: Sender[] = [];
 
 type SenderSortKey = "sender" | "count" | "latest";
 interface SenderSort {
@@ -113,29 +101,114 @@ const METHOD_LABEL: Record<UnsubscribeMethod, string> = {
   link: "Finish on their site",
 };
 
+const POLL_MS = 2_000;
+
+type LeaveOptions = NonNullable<MailJobView["options"]>;
+
+const CLEANUP_LABEL: Record<SenderCleanup, string> = {
+  keep: "Keep it",
+  archive: "Archive it",
+  trash: "Move it to the trash",
+};
+
+function isLeft(sender: Sender): boolean {
+  return sender.entries.every((e) => e.status === "done");
+}
+
+function LeaveDialog({
+  senders,
+  onClose,
+  onConfirm,
+}: {
+  senders: Sender[];
+  onClose: () => void;
+  onConfirm: (options: LeaveOptions) => void;
+}) {
+  const [cleanup, setCleanup] = useState<SenderCleanup>("keep");
+  const [autoArchive, setAutoArchive] = useState(true);
+  const emails = senders.reduce((sum, s) => sum + s.count, 0);
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Unsubscribe from {senders.length} {senders.length === 1 ? "sender" : "senders"}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {senders
+              .slice(0, 8)
+              .map((s) => s.senderName || s.senderEmail)
+              .join(", ")}
+            {senders.length > 8 && ` and ${senders.length - 8} more`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <fieldset className="flex flex-col gap-1.5 text-[13px]">
+          <legend className="mb-1.5 text-muted-foreground">
+            The {emails} {emails === 1 ? "email" : "emails"} they already sent to your inbox
+          </legend>
+          {SENDER_CLEANUPS.map((value) => (
+            <label key={value} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="cleanup"
+                className="accent-brand"
+                checked={cleanup === value}
+                onChange={() => setCleanup(value)}
+              />
+              {CLEANUP_LABEL[value]}
+            </label>
+          ))}
+        </fieldset>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            className="accent-brand"
+            checked={autoArchive}
+            onChange={(e) => setAutoArchive(e.target.checked)}
+          />
+          Archive anything they still send
+        </label>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => onConfirm({ cleanup, autoArchive })}>
+            Unsubscribe
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function SubscriptionsView() {
   const scope = useMailboxScope();
-  const queryClient = useQueryClient();
-  const subscriptions = rpc.mail.subscriptions.list;
-  const query = useQuery(subscriptions.queryOptions({ input: scope }));
-  const senders: SubscriptionSender[] = query.data?.senders ?? NO_SENDERS;
+  const overview = rpc.mail.subscriptions.overview;
+  const [jobId, setJobId] = useState<string | null>(null);
+  const query = useQuery(
+    overview.queryOptions({
+      input: scope,
+      refetchInterval: (q) => (q.state.data?.scanning || jobId ? POLL_MS : false),
+    }),
+  );
+  const senders: Sender[] = query.data?.senders ?? NO_SENDERS;
   const scanned = query.data?.scanned ?? 0;
-  const loading = query.isFetching;
+  const scanning = query.data?.scanning ?? 0;
+  const loading = query.isPending || (scanning > 0 && senders.length === 0);
   const error = query.error ? query.error.message || "Failed to scan subscriptions" : null;
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [working, setWorking] = useState<Set<string>>(new Set());
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState<Sender[] | null>(null);
   const [sort, setSort] = useState<SenderSort>({ key: "count", dir: "desc" });
 
-  function load() {
+  async function rescan() {
     setSelected(new Set());
-    void refreshQuery(subscriptions.queryKey({ input: scope }));
+    try {
+      await orpc.mail.subscriptions.rescan(scope);
+      await refreshQuery(overview.queryKey({ input: scope }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not start the scan");
+    }
   }
 
-  const pending = senders.filter((s) => s.unsubscribedStatus !== "done");
-  const selectable = pending.filter(
-    (s) => s.unsubscribedStatus !== "manual" && !working.has(s.senderEmail),
-  );
+  const selectable = senders.filter((s) => !isLeft(s));
   const sorted = useMemo(() => sortSenders(senders, sort), [senders, sort]);
   const allSelected = selectable.length > 0 && selectable.every((s) => selected.has(s.senderEmail));
 
@@ -152,70 +225,27 @@ export function SubscriptionsView() {
     setSelected(allSelected ? new Set() : new Set(selectable.map((s) => s.senderEmail)));
   }
 
-  function applyResults(results: UnsubscribeResult[]) {
-    const byEmail = new Map(results.map((r) => [r.senderEmail, r]));
-    queryClient.setQueryData(subscriptions.queryKey({ input: scope }), (old) =>
-      old
-        ? {
-            ...old,
-            senders: old.senders.map((s) => {
-              const r = byEmail.get(s.senderEmail);
-              if (!r) return s;
-              return { ...s, unsubscribedStatus: r.status };
-            }),
-          }
-        : old,
-    );
-    setErrors((prev) => {
-      const next = { ...prev };
-      for (const r of results) {
-        if (r.status === "failed" && r.error) next[r.senderEmail] = r.error;
-        else delete next[r.senderEmail];
-      }
-      return next;
-    });
-    for (const r of results) {
-      if (r.status === "manual" && r.url) {
-        window.open(r.url, "_blank", "noopener,noreferrer");
-      }
+  async function leave(targets: Sender[], options: LeaveOptions) {
+    setAsking(null);
+    setSelected(new Set());
+    try {
+      const { job } = await orpc.mail.subscriptions.leave({
+        ...scope,
+        senderEmails: targets.map((t) => t.senderEmail),
+        options,
+      });
+      setJobId(job?.id ?? null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unsubscribe failed");
     }
   }
 
-  async function unsubscribe(targets: SubscriptionSender[]) {
-    if (targets.length === 0) return;
-    const emails = targets.map((t) => t.senderEmail);
-    setWorking((prev) => new Set([...prev, ...emails]));
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const e of emails) next.delete(e);
-      return next;
-    });
+  async function setAutoArchive(senderEmail: string, on: boolean) {
     try {
-      for (let i = 0; i < targets.length; i += 25) {
-        const batch = targets.slice(i, i + 25);
-        // oxlint-disable-next-line eslint/no-await-in-loop -- one batch of 25 at a time keeps a large selection from flooding the provider
-        const data = await orpc.mail.subscriptions.unsubscribe({
-          ...scope,
-          items: batch.map((t) => ({
-            senderEmail: t.senderEmail,
-            messageId: t.messageId,
-          })),
-        });
-        applyResults(data.results ?? []);
-      }
+      await orpc.mail.subscriptions.autoArchive({ ...scope, senderEmail, on });
+      await refreshQuery(overview.queryKey({ input: scope }));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Unsubscribe failed";
-      setErrors((prev) => {
-        const next = { ...prev };
-        for (const e of emails) next[e] = message;
-        return next;
-      });
-    } finally {
-      setWorking((prev) => {
-        const next = new Set(prev);
-        for (const e of emails) next.delete(e);
-        return next;
-      });
+      toast.error(err instanceof Error ? err.message : "Could not change that");
     }
   }
 
@@ -229,13 +259,14 @@ export function SubscriptionsView() {
           <span className="text-[12px] text-faint max-md:order-last max-md:w-full">
             {senders.length} {senders.length === 1 ? "sender" : "senders"} found in your latest{" "}
             {scanned} inbox emails
+            {scanning > 0 && ` · still scanning ${scanning}`}
           </span>
         )}
         <div className="ml-auto flex items-center gap-2">
           {selected.size > 0 && (
             <Button
               size="sm"
-              onClick={() => unsubscribe(senders.filter((s) => selected.has(s.senderEmail)))}
+              onClick={() => setAsking(senders.filter((s) => selected.has(s.senderEmail)))}
             >
               <BellOff className="h-3.5 w-3.5" />
               Unsubscribe ({selected.size})
@@ -244,11 +275,13 @@ export function SubscriptionsView() {
           <Button
             variant="outline"
             size="sm"
-            onClick={load}
-            disabled={loading}
+            onClick={() => void rescan()}
+            disabled={query.isPending || scanning > 0}
             className="text-[12px] text-muted-foreground"
           >
-            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", (query.isPending || scanning > 0) && "animate-spin")}
+            />
             Rescan
           </Button>
         </div>
@@ -256,10 +289,18 @@ export function SubscriptionsView() {
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="px-6 py-6">
+          {jobId && <MailJobProgress jobId={jobId} />}
+          {query.data?.errors.map((e) => (
+            <p key={e.mailbox} className="mb-2 text-[12px] text-destructive-text">
+              {e.mailbox}: {e.error}
+            </p>
+          ))}
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-3 py-12">
               <Loader2 className="h-5 w-5 animate-spin opacity-50" />
-              <p className="text-[13px] text-faint">Scanning your inbox for mailing lists…</p>
+              <p className="text-[13px] text-faint">
+                Scanning for mailing lists… {scanned} emails read so far. You can leave this page.
+              </p>
             </div>
           ) : error ? (
             <div className="rounded-xl border border-border bg-surface px-6 py-12 text-center">
@@ -307,23 +348,21 @@ export function SubscriptionsView() {
               </thead>
               <tbody>
                 {sorted.map((s) => {
-                  const isWorking = working.has(s.senderEmail);
-                  const done = s.unsubscribedStatus === "done";
-                  const manual = s.unsubscribedStatus === "manual";
-                  const rowError = errors[s.senderEmail];
-                  // oxlint-disable-next-line typescript/no-non-null-assertion --mail/subscriptions.ts omits senders with zero methods
-                  const primaryMethod = s.methods[0]!;
+                  const left = isLeft(s);
+                  const manual = !left && s.entries.some((e) => e.status === "manual");
+                  const archiving = s.entries.some((e) => e.autoArchive);
+                  const primaryMethod = s.methods[0] ?? "link";
                   return (
                     <tr
                       key={s.senderEmail}
-                      className={cn("border-b border-border-soft align-top", done && "opacity-60")}
+                      className={cn("border-b border-border-soft align-top", left && "opacity-70")}
                     >
                       <td className="py-2.5">
                         <input
                           type="checkbox"
                           checked={selected.has(s.senderEmail)}
                           onChange={() => toggle(s.senderEmail)}
-                          disabled={done || manual || isWorking}
+                          disabled={left}
                           className="mt-0.5 size-3.5 accent-brand"
                           aria-label={`Select ${s.senderName || s.senderEmail}`}
                         />
@@ -335,12 +374,14 @@ export function SubscriptionsView() {
                         >
                           {s.senderName || s.senderEmail}
                         </div>
-                        {rowError && (
-                          <div className="mt-0.5 text-[11px] text-destructive-text">{rowError}</div>
+                        {s.entries.length > 1 && (
+                          <div className="truncate text-[11px] text-faint">
+                            {s.entries.map((e) => e.mailbox).join(", ")}
+                          </div>
                         )}
                         {manual && (
                           <div className="mt-0.5 text-[11px] text-primary">
-                            We opened their unsubscribe page. Finish it there.
+                            This sender needs you to finish on their own page.
                           </div>
                         )}
                       </td>
@@ -354,29 +395,30 @@ export function SubscriptionsView() {
                         {METHOD_LABEL[primaryMethod]}
                       </td>
                       <td className="py-2 text-right">
-                        {done ? (
+                        {left ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-primary">
                             <Check className="size-3" strokeWidth={2.5} />
                             Unsubscribed
-                          </span>
-                        ) : isWorking ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-faint">
-                            <Loader2 className="size-3 animate-spin" />
-                            Working…
                           </span>
                         ) : (
                           <Button
                             variant="outline"
                             size="xs"
-                            onClick={() => unsubscribe([s])}
+                            onClick={() => setAsking([s])}
                             className="text-[11px] text-muted-foreground"
                           >
-                            {primaryMethod === "link" ? (
-                              <ExternalLink className="size-3" />
-                            ) : (
-                              <BellOff className="size-3" />
-                            )}
-                            {manual ? "Open again" : "Unsubscribe"}
+                            <BellOff className="size-3" />
+                            {manual ? "Try again" : "Unsubscribe"}
+                          </Button>
+                        )}
+                        {(left || manual) && (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => void setAutoArchive(s.senderEmail, !archiving)}
+                            className="text-[11px] text-faint"
+                          >
+                            {archiving ? "Stop auto-archive" : "Auto-archive"}
                           </Button>
                         )}
                       </td>
@@ -388,6 +430,13 @@ export function SubscriptionsView() {
           )}
         </div>
       </ScrollArea>
+      {asking && (
+        <LeaveDialog
+          senders={asking}
+          onClose={() => setAsking(null)}
+          onConfirm={(options) => void leave(asking, options)}
+        />
+      )}
     </div>
   );
 }

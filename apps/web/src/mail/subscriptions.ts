@@ -62,7 +62,7 @@ async function collectInbox(adapter: MailAdapter, scanLimit: number): Promise<Em
   return collected.slice(0, scanLimit);
 }
 
-function groupBySender(emails: Email[]): SenderGroup[] {
+export function groupBySender(emails: Email[]): SenderGroup[] {
   const groups = new Map<string, SenderGroup>();
   for (const email of emails) {
     const senderEmail = extractEmailAddress(email.from);
@@ -82,7 +82,7 @@ function groupBySender(emails: Email[]): SenderGroup[] {
   return [...groups.values()];
 }
 
-async function mapChunked<T, R>(
+export async function mapChunked<T, R>(
   items: T[],
   chunkSize: number,
   fn: (item: T) => Promise<R>,
@@ -193,35 +193,53 @@ export async function unsubscribeSenders(
   /* oxlint-disable eslint/no-await-in-loop -- an unsubscribe can send mail or call the sender's endpoint; one at a time stays under provider send limits */
   for (const item of items) {
     const senderEmail = item.senderEmail.toLowerCase();
-    const result = await unsubscribeOne(mail.adapter, item.messageId);
+    const result = await unsubscribeSender(mail.adapter, {
+      mailboxId: scopeMessage(mail, item.messageId).mailboxId,
+      userId: mail.userId,
+      messageId: item.messageId,
+      senderEmail,
+      archiveWorkspaceId: null,
+    });
     results.push({ ...result, senderEmail });
-
-    if (result.status !== "failed") {
-      await db
-        .insert(mailUnsubscribe)
-        .values({
-          id: crypto.randomUUID(),
-          mailboxId: scopeMessage(mail, item.messageId).mailboxId,
-          unsubscribedByUserId: mail.userId,
-          senderEmail,
-          senderName: null,
-          method: result.method ?? "link",
-          status: result.status,
-          createdAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [mailUnsubscribe.mailboxId, mailUnsubscribe.senderEmail],
-          set: {
-            method: result.method ?? "link",
-            status: result.status,
-            createdAt: new Date(),
-          },
-        });
-    }
   }
   /* oxlint-enable eslint/no-await-in-loop */
 
   return results;
+}
+
+export async function unsubscribeSender(
+  adapter: MailAdapter,
+  args: {
+    mailboxId: string;
+    userId: string;
+    messageId: string;
+    senderEmail: string;
+    archiveWorkspaceId: string | null;
+  },
+): Promise<Omit<BulkUnsubscribeResult, "senderEmail">> {
+  const result = await unsubscribeOne(adapter, args.messageId);
+  if (result.status === "failed") return result;
+  const outcome = {
+    method: result.method ?? "link",
+    status: result.status,
+    archiveWorkspaceId: args.archiveWorkspaceId,
+    createdAt: new Date(),
+  };
+  await db
+    .insert(mailUnsubscribe)
+    .values({
+      id: crypto.randomUUID(),
+      mailboxId: args.mailboxId,
+      unsubscribedByUserId: args.userId,
+      senderEmail: args.senderEmail,
+      senderName: null,
+      ...outcome,
+    })
+    .onConflictDoUpdate({
+      target: [mailUnsubscribe.mailboxId, mailUnsubscribe.senderEmail],
+      set: outcome,
+    });
+  return result;
 }
 
 async function unsubscribeOne(

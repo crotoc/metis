@@ -8,7 +8,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Upgrade notes
 
-- Contains a database migration that adds a table for bulk mail jobs.
+- Contains database migrations that add tables for bulk mail jobs and sender scans.
 - Contains a database migration that adds a column for the addresses allowed to sign up without an invite.
 - Contains a database migration that adds a table for people's own AI keys and a column for the setting that requires them.
 - Contains a database migration that adds a column for the instance's gateway push secret; preflight generates the secret once, in a new config version that the history lists as a seed of Workflow runner.
@@ -21,6 +21,7 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 ### Added
 
+- **Subscriptions** reads the newest 3,000 inbox emails of each mailbox in the background instead of the newest 100, and unsubscribing from many senders runs as one background job. You choose what happens to their old mail (keep, archive or trash) and whether anything they still send is archived. The Workspace Assistant does the same across every mailbox with one approval.
 - The Workspace Assistant keeps working when you leave the page: come back to follow the answer, see in the chat list and the navigation which chats are working or need your approval, and get a notice when one finishes.
 - The Workspace Assistant deletes, archives or marks mail as read across every mailbox in one go: it fixes the exact list first, one approval card shows the real count per mailbox with the senders and subjects, and the work runs in the background with progress and a **Stop** button. **Background jobs** on the assistant page lists them.
 - While sign-up is invite only, **Dashboard → System → Instance → Sign-up** can list email addresses whose owners create their own account without an invite (`METIS_SIGNUP_ALLOWED_EMAILS` sets the starting list).

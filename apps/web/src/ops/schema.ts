@@ -67,16 +67,39 @@ export const mailJobOutput = z.object({
   total: z.number(),
   done: z.number(),
   failed: z.number(),
+  unknownSenders: z.array(z.string()).optional(),
   mailboxes: z.array(
     z.object({
       mailbox: z.string(),
       count: z.number(),
       failed: z.number(),
+      manual: z
+        .array(z.object({ sender: z.string(), url: z.string() }))
+        .optional()
+        .describe("Senders the user must finish on their own web page"),
       error: z.string().optional(),
       capped: z.boolean().optional(),
     }),
   ),
   samples: z.array(z.object({ mailbox: z.string(), from: z.string(), subject: z.string() })),
+});
+
+export const subscriptionsAcrossOutput = z.object({
+  scanned: z.number(),
+  stillScanning: z.number(),
+  count: z.number(),
+  senders: z.array(
+    z.object({
+      senderEmail: z.string(),
+      senderName: z.string().optional(),
+      emails: z.number(),
+      latestDate: z.string(),
+      latestSubject: z.string(),
+      mailboxes: z.array(z.string()),
+      unsubscribed: z.boolean(),
+    }),
+  ),
+  errors: z.array(z.object({ mailbox: z.string(), error: z.string() })),
 });
 
 export const mailJobsOutput = z.object({ jobs: z.array(mailJobOutput) });

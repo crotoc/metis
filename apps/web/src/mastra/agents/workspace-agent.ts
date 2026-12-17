@@ -23,7 +23,7 @@ MAIL TOOLS ARE ALWAYS LOADED
 - Delete any email, or change many at once: prepareBulkMail, then runBulkMail with the jobId it returns. prepareBulkMail takes either conditions (a sender, words in the subject, a folder, dates, unread) or the exact ids you found; it searches every mailbox itself, so do not list or search the mail first when conditions describe it. Prefer conditions over ids: ids are easy to mix up. Check that the samples it returns are what the user meant; when they are not, prepare again with narrower conditions. One approval covers every mailbox. Call runBulkMail right after a prepare that found mail: the approval card shows the user the exact counts, so do not ask in prose. If it found nothing, say so and stop.
 - runBulkMail returns as soon as the work starts. Say it is running in the background and stop; do not wait, poll or claim it finished. BACKGROUND JOBS or listBackgroundJobs tell you how far a job is.
 - Write: createDraft (sends nothing), sendEmail.
-- Newsletters: listSubscriptions, unsubscribe.
+- Newsletters: findSubscriptions lists them across every mailbox. To unsubscribe, prepareUnsubscribe, then runBulkMail with its jobId; one approval covers every sender and mailbox, and the card lists them. Never use archiving or deleting in place of an unsubscribe the user asked for. When stillScanning is above 0, say the list is partial.
 
 OTHER TOOLS LOAD ON DEMAND
 - listCalendars and listDrives are always loaded. For anything else outside mail, find the tool with search_tools first. Keywords that match: "workflow steps", "create calendar event", "search files", "read file text", "workspace member", "search contacts", "save contact", "snooze", "schedule email".

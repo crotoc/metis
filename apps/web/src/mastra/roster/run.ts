@@ -105,6 +105,8 @@ export const RUN: { [K in ToolKey]: RunEntry<K> } = {
   deleteEmails: ({ mailbox }, { ids }) => mail.trash(mailbox, ids),
   prepareBulkMail: ({ ws }, input) => bulk.prepareBulk(ws, input),
   runBulkMail: ({ ws }, { jobId }) => bulk.runBulk(ws, jobId),
+  findSubscriptions: ({ ws }, { mailboxIds }) => bulk.findSubscriptions(ws, mailboxIds),
+  prepareUnsubscribe: ({ ws }, input) => bulk.prepareUnsubscribe(ws, input),
   listBackgroundJobs: ({ ws }) => bulk.backgroundJobs(ws),
   sendEmail: async ({ ws, mailbox }, { signature, ...draft }) =>
     shapes.toSent(

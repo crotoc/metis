@@ -211,3 +211,11 @@ Paths are relative to `apps/web/`. See also [AGENTS.md](../AGENTS.md), [mcp.md](
 - **No `uploadFile` or `shareFile` tool**: an upload tool would push bytes through the server, and a public-link primitive is a one-call exfiltration of a whole drive.
 - **No tool for credentials or sessions, for resolving an unconfirmed send ([workflow-runs.md](workflow-runs.md)), for smart replies (the model writes its own replies), or for the workspace logo (an image upload).**
 - **The mailbox, calendar, drive and contacts agents are stateless**: the client sends the conversation each turn.
+
+## Background work in the Workspace Assistant
+
+- **Chats run on the server.** `src/ai/chat-runs.ts` holds each running workspace chat in process memory and fans its stream out to every open page. The page reconnects through `api/ai/chat/workspace/stream`; closing it does not stop the run, `assistant.stop` does. A run does not survive a server restart.
+- **Bulk mail is a job.** `prepareBulkMail` and `prepareUnsubscribe` store a draft `mail_job` with the exact message ids or senders; `runBulkMail` is the sensitive tool, so one approval covers every mailbox. `src/mail/bulk/jobs.ts` runs jobs in the process, saves progress after each batch, and the workflow tick picks up a job whose lease expired.
+- **Deletes on the workspace surface go only through a job**, so the approval card can show senders and subjects read back from the provider rather than ids the model typed.
+- **Sender scans** (`src/mail/bulk/senders.ts`) read up to `SCAN_DEPTH` inbox messages per mailbox into `sender_scan`. Old mail of a sender is matched on the exact address. `sweepAutoArchive` archives mail that arrives after an unsubscribe when `mail_unsubscribe.archive_workspace_id` is set.
+- **The snapshot** (`src/mastra/workspace-snapshot.ts`) gives each chat its mailbox ids, the newest inbox subjects on the first turn, and recent jobs. It is cut off after a short wait, so a slow provider never delays the answer.

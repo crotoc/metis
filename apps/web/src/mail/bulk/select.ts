@@ -3,10 +3,11 @@ import { BadRequestError } from "@/lib/errors/bad-request";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import type { ParserAst } from "@/search/ast";
 import { parseSearch } from "@/search/query";
-import type { MailFolder } from "@/types/mail";
+import type { Email, MailFolder } from "@/types/mail";
 import type { MailJobSample, MailJobTarget } from "@/types/mail-job";
 
 import type { MailAdapter } from "../adapter";
+import { extractEmailAddress } from "../unsubscribe";
 
 export const MAX_PER_MAILBOX = 2000;
 const SAMPLES_PER_MAILBOX = 3;
@@ -56,6 +57,7 @@ async function pagedIds(
   adapter: MailAdapter,
   query: ParserAst,
   timeZone: string,
+  keep: (email: Email) => boolean = () => true,
 ): Promise<string[]> {
   const { matcherFor } = await import("@/search/match");
   const { mailSearchDoc } = await import("../search");
@@ -68,9 +70,10 @@ async function pagedIds(
       cursor,
       timeZone,
       accept: async (residual, emails) => {
-        if (!residual) return emails;
+        const kept = emails.filter(keep);
+        if (!residual) return kept;
         const matcher = matcherFor(residual, timeZone);
-        return emails.filter((email) => matcher.matches(mailSearchDoc(email)));
+        return kept.filter((email) => matcher.matches(mailSearchDoc(email)));
       },
     });
     ids.push(...found.emails.map((email) => email.id));
@@ -78,6 +81,20 @@ async function pagedIds(
     if (!cursor) return ids;
   }
   return ids;
+}
+
+export async function exactSenderIds(
+  adapter: MailAdapter,
+  sender: string,
+  folder: MailFolder = "inbox",
+): Promise<string[]> {
+  const ids = await pagedIds(
+    adapter,
+    filterAst({ from: sender, folder }, "UTC"),
+    "UTC",
+    (email) => extractEmailAddress(email.from) === sender,
+  );
+  return [...new Set(ids)];
 }
 
 export async function sampleOf(

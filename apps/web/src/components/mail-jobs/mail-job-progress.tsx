@@ -9,16 +9,29 @@ import { MAIL_JOB_COPY } from "@/types/mail-job";
 
 import { jobActive, useMailJob } from "./use-mail-job";
 
+const OLD_MAIL = {
+  keep: "Old mail stays where it is.",
+  archive: "Their old inbox mail is archived.",
+  trash: "Their old inbox mail moves to the trash.",
+};
+
+function counted(job: MailJobView): string {
+  const noun = job.action === "unsubscribe" ? "subscription" : "email";
+  return `${job.total} ${job.total === 1 ? noun : `${noun}s`}`;
+}
+
 function jobLine(job: MailJobView): string {
   const copy = MAIL_JOB_COPY[job.action];
   const failed = job.failed > 0 ? `, ${job.failed} failed` : "";
-  if (job.status === "queued") return `Waiting to start · ${job.total} emails`;
+  if (job.status === "queued") return `Waiting to start · ${counted(job)}`;
   if (job.status === "running") {
     return `${copy.running} ${job.done + job.failed} / ${job.total}${failed}`;
   }
   if (job.status === "cancelled") return `Stopped · ${job.done} of ${job.total} done${failed}`;
   if (job.status === "failed") return `Nothing was changed${failed}`;
-  return `${copy.done} ${job.done} of ${job.total}${failed}`;
+  const manual = job.mailboxes.reduce((sum, m) => sum + (m.manual?.length ?? 0), 0);
+  const left = manual > 0 ? `, ${manual} to finish on their site` : "";
+  return `${copy.done} ${job.done - manual} of ${job.total}${left}${failed}`;
 }
 
 export function MailJobCard({ job, onCancel }: { job: MailJobView; onCancel: () => void }) {
@@ -49,6 +62,20 @@ export function MailJobCard({ job, onCancel }: { job: MailJobView; onCancel: () 
         />
       )}
       <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{jobLine(job)}</p>
+      {job.mailboxes.flatMap((m) =>
+        (m.manual ?? []).map(({ sender, url }) => (
+          <p key={`${m.mailbox}:${sender}`} className="mt-1 truncate text-xs">
+            <a
+              className="text-brand-text underline"
+              href={url}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              {sender}
+            </a>
+          </p>
+        )),
+      )}
       {problems.map((m) => (
         <p key={m.mailbox} className="mt-1 text-xs wrap-anywhere text-destructive-text">
           {m.mailbox}: {m.error}
@@ -92,7 +119,10 @@ export function MailJobApproval({ jobId }: { jobId: string }) {
   return (
     <div className="text-xs">
       <p className="text-[13px] font-medium text-foreground">
-        {copy.verb} {job.total} {job.total === 1 ? "email" : "emails"}: {job.title}
+        {job.action === "unsubscribe"
+          ? `Unsubscribe from ${counted(job)}`
+          : `${copy.verb} ${counted(job)}`}
+        : {job.title}
       </p>
       <ul className="mt-1 flex flex-col gap-0.5">
         {job.mailboxes.map((m) => (
@@ -116,7 +146,9 @@ export function MailJobApproval({ jobId }: { jobId: string }) {
       <p className="mt-1.5 text-faint">
         {job.samples.length < job.total
           ? `Showing ${job.samples.length} of ${job.total}. `
-          : "Showing every email. "}
+          : "This is the whole list. "}
+        {job.options && `${OLD_MAIL[job.options.cleanup]} `}
+        {job.options?.autoArchive && "Anything they still send is archived. "}
         {job.action === "trash" ? "They move to each mailbox's trash. " : ""}Runs in the background.
       </p>
     </div>

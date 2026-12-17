@@ -28,8 +28,8 @@ export const RESIDENT_TOOL_KEYS = [
   "sendEmail",
   "listLabels",
   "setLabels",
-  "listSubscriptions",
-  "unsubscribe",
+  "findSubscriptions",
+  "prepareUnsubscribe",
   "listCalendars",
   "listDrives",
 ] as const satisfies readonly ToolKey[];

@@ -3,6 +3,7 @@ import { getInstanceConfig } from "@/config/runtime";
 import { spoolState } from "@/drive/spool";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import { sweepMailJobs } from "@/mail/bulk/jobs";
+import { sweepAutoArchive } from "@/mail/bulk/senders";
 
 import { emitAppEvent } from "./app-events";
 import { resolvePrincipal } from "./authorization";
@@ -289,6 +290,7 @@ export async function runWorkflowTick(opts: TickOptions = {}): Promise<TickSumma
     await finishPendingResolutions(clock());
     await renewEndpoints(clock());
     await sweepMailJobs(clock());
+    sweepAutoArchive();
 
     stage = "execution";
     /* oxlint-disable eslint/no-await-in-loop -- claims the next batch only after the current one drains, until the tick deadline */

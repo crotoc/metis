@@ -1,13 +1,16 @@
 import "server-only";
 import { draftMailJob, type JobOwner, jobView, listMailJobs, startMailJob } from "@/mail/bulk/jobs";
 import { filterAst, type MailFilter, sampleOf, selectMail } from "@/mail/bulk/select";
-import type { MailJobAction, MailJobTarget } from "@/types/mail-job";
+import { draftUnsubscribe, senderOverview, startScans } from "@/mail/bulk/senders";
+import type { MailJobAction, MailJobTarget, SenderCleanup } from "@/types/mail-job";
 
 import type { OrFailure, Output } from "./output";
-import type { mailJobOutput, mailJobsOutput } from "./schema";
+import type { mailJobOutput, mailJobsOutput, subscriptionsAcrossOutput } from "./schema";
 import type { WorkspaceCtx } from "./scope";
 
 const EXACT_SAMPLES = 20;
+const SCAN_WAIT_MS = 25_000;
+const MAX_LISTED_SENDERS = 150;
 
 type Job = Output<typeof mailJobOutput>;
 
@@ -77,6 +80,71 @@ export async function prepareBulk(
     : ws.mailboxes;
   const found = await selectMail(mailboxes, filterAst(input.filter, "UTC"), "UTC");
   return toJob(await draftMailJob(ownerOf(ws), { ...common, ...found }));
+}
+
+function chosenMailboxes(ws: WorkspaceCtx, mailboxIds?: string[]) {
+  return mailboxIds ? ws.mailboxes.filter((m) => mailboxIds.includes(m.mailboxId)) : ws.mailboxes;
+}
+
+export async function findSubscriptions(
+  ws: WorkspaceCtx,
+  mailboxIds?: string[],
+): Promise<Output<typeof subscriptionsAcrossOutput>> {
+  const boxes = chosenMailboxes(ws, mailboxIds);
+  await startScans({ ...ownerOf(ws), viaAi: true }, boxes);
+  let found = await senderOverview(boxes);
+  for (const until = Date.now() + SCAN_WAIT_MS; found.scanning > 0 && Date.now() < until;) {
+    /* oxlint-disable eslint/no-await-in-loop -- waits for the background scan */
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    found = await senderOverview(boxes);
+    /* oxlint-enable eslint/no-await-in-loop */
+  }
+  return {
+    scanned: found.scanned,
+    stillScanning: found.scanning,
+    count: found.senders.length,
+    senders: found.senders.slice(0, MAX_LISTED_SENDERS).map((s) => ({
+      senderEmail: s.senderEmail,
+      senderName: s.senderName,
+      emails: s.count,
+      latestDate: s.latestDate,
+      latestSubject: s.latestSubject,
+      mailboxes: s.entries.map((e) => e.mailbox),
+      unsubscribed: s.entries.every((e) => e.status === "done"),
+    })),
+    errors: found.errors,
+  };
+}
+
+export async function prepareUnsubscribe(
+  ws: WorkspaceCtx,
+  input: {
+    title: string;
+    senderEmails: string[];
+    mailboxIds?: string[];
+    cleanup: SenderCleanup;
+    autoArchive: boolean;
+  },
+): Promise<OrFailure<typeof mailJobOutput>> {
+  const { job, unknown } = await draftUnsubscribe(
+    ownerOf(ws),
+    chosenMailboxes(ws, input.mailboxIds),
+    {
+      title: input.title,
+      senderEmails: input.senderEmails,
+      options: { cleanup: input.cleanup, autoArchive: input.autoArchive },
+      viaAi: true,
+    },
+  );
+  if (!job) {
+    return {
+      error:
+        unknown.length > 0
+          ? `Not in the list of subscriptions: ${unknown.join(", ")}. Use senderEmail values from findSubscriptions.`
+          : "Those senders are already unsubscribed",
+    };
+  }
+  return { ...toJob(job), ...(unknown.length > 0 && { unknownSenders: unknown }) };
 }
 
 export async function runBulk(

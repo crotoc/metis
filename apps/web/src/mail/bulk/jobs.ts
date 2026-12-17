@@ -1,17 +1,23 @@
 import "server-only";
 import { and, desc, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
 
-import { listWorkspaceMailboxes, resolveConnectionAuth } from "@/connections";
 import { db } from "@/db";
-import { mailJob, workspaceMember } from "@/db/schema";
+import { mailJob } from "@/db/schema";
 import { statusOf } from "@/lib/errors/provider-error";
 import { sanitizeError } from "@/lib/errors/sanitize-error";
 import type { MailJobView } from "@/server/schema";
-import type { MailJobAction, MailJobSample, MailJobStatus, MailJobTarget } from "@/types/mail-job";
-import { getWorkspacePolicy } from "@/workspace";
-import { aiEnabled, workspaceAllowsAi } from "@/workspace/policy";
+import type {
+  MailJobAction,
+  MailJobOptions,
+  MailJobSample,
+  MailJobStatus,
+  MailJobTarget,
+} from "@/types/mail-job";
 
-import { getMailAdapter, type MailAdapter } from "../adapter";
+import type { MailAdapter } from "../adapter";
+import { unsubscribeSender } from "../subscriptions";
+import { mailboxAdapter } from "./access";
+import { exactSenderIds } from "./select";
 
 const CHUNK = 50;
 const LEASE_MS = 90_000;
@@ -45,8 +51,10 @@ export function jobView(row: JobRow): MailJobView {
       failed: t.failed,
       error: t.error,
       capped: t.capped,
+      manual: t.manual,
     })),
     samples: row.samples,
+    options: row.options ?? undefined,
   };
 }
 
@@ -86,6 +94,7 @@ export async function draftMailJob(
     viaAi: boolean;
     targets: MailJobTarget[];
     samples: MailJobSample[];
+    options?: MailJobOptions;
   },
 ): Promise<JobRow> {
   const now = new Date();
@@ -123,28 +132,6 @@ export async function cancelMailJob(owner: JobOwner, id: string): Promise<JobRow
   return getMailJob(owner, id);
 }
 
-async function mailboxAdapter(job: JobRow, mailboxId: string): Promise<MailAdapter> {
-  const [member] = await db
-    .select({ userId: workspaceMember.userId })
-    .from(workspaceMember)
-    .where(
-      and(eq(workspaceMember.workspaceId, job.workspaceId), eq(workspaceMember.userId, job.userId)),
-    )
-    .limit(1);
-  if (!member) throw new Error("You are no longer a member of this workspace");
-  const row = (await listWorkspaceMailboxes(job.workspaceId)).find((m) => m.id === mailboxId);
-  if (!row) throw new Error("That mailbox is no longer in this workspace");
-  if (job.viaAi) {
-    const policy = await getWorkspacePolicy(job.workspaceId);
-    if (!policy || !workspaceAllowsAi(policy) || !aiEnabled(row)) {
-      throw new Error("AI is turned off for this mailbox");
-    }
-  }
-  const auth = await resolveConnectionAuth(row);
-  if (!auth) throw new Error("This account needs to be reconnected");
-  return getMailAdapter(row.provider, auth, row.id);
-}
-
 async function apply(adapter: MailAdapter, action: MailJobAction, ids: string[]): Promise<void> {
   if (action === "trash") {
     await adapter.batchDelete(ids);
@@ -152,7 +139,7 @@ async function apply(adapter: MailAdapter, action: MailJobAction, ids: string[])
     if (adapter.batchArchive) await adapter.batchArchive(ids);
     // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time stays inside the provider's rate limit
     else for (const id of ids) await adapter.archiveMessage(id);
-  } else {
+  } else if (action === "read" || action === "unread") {
     await adapter.batchMarkRead(ids, action === "read");
   }
 }
@@ -160,7 +147,7 @@ async function apply(adapter: MailAdapter, action: MailJobAction, ids: string[])
 async function applyOne(adapter: MailAdapter, action: MailJobAction, id: string): Promise<void> {
   if (action === "trash") await adapter.deleteMessage(id);
   else if (action === "archive") await adapter.archiveMessage(id);
-  else await adapter.markRead(id, action === "read");
+  else if (action === "read" || action === "unread") await adapter.markRead(id, action === "read");
 }
 
 function throttled(err: unknown): boolean {
@@ -173,7 +160,10 @@ function gone(err: unknown): boolean {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function patiently(run: () => Promise<void>, beat: () => Promise<boolean>): Promise<void> {
+export async function patiently(
+  run: () => Promise<void>,
+  beat: () => Promise<boolean>,
+): Promise<void> {
   for (const wait of THROTTLE_WAITS_MS) {
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- each retry waits for the provider's limit to clear
@@ -217,6 +207,64 @@ async function runChunk(
   return { failed, error };
 }
 
+async function movedMessage(
+  adapter: MailAdapter,
+  sender: string,
+  messageId: string,
+): Promise<string | null> {
+  if (await adapter.getUnsubscribeInfo(messageId).catch(() => null)) return null;
+  for (const folder of ["inbox", "archive", "trash"] as const) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- looks in the next folder only when this one has nothing
+    const [found] = await exactSenderIds(adapter, sender, folder).catch(() => []);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function leaveSender(
+  adapter: MailAdapter,
+  job: JobRow,
+  target: MailJobTarget,
+  at: number,
+  beat: () => Promise<boolean>,
+): Promise<{ failed: number; error?: string }> {
+  const messageId = target.ids[at];
+  const sender = target.senders?.[at];
+  if (!messageId || !sender) return { failed: 1, error: "That sender could not be read" };
+  const options = job.options ?? { cleanup: "keep", autoArchive: false };
+  const leave = (id: string) =>
+    unsubscribeSender(adapter, {
+      mailboxId: target.mailboxId,
+      userId: job.userId,
+      messageId: id,
+      senderEmail: sender,
+      archiveWorkspaceId: options.autoArchive ? job.workspaceId : null,
+    });
+  let result = await leave(messageId);
+  if (result.status === "failed") {
+    const moved = await movedMessage(adapter, sender, messageId);
+    if (moved) result = await leave(moved);
+  }
+  if (result.status === "failed") return { failed: 1, error: `${sender}: ${result.error}` };
+  if (result.status === "manual" && result.url) {
+    target.manual = [...(target.manual ?? []), { sender, url: result.url }];
+  }
+  if (options.cleanup === "keep") return { failed: 0 };
+  try {
+    const old = await exactSenderIds(adapter, sender);
+    for (let i = 0; i < old.length; i += CHUNK) {
+      /* oxlint-disable eslint/no-await-in-loop -- batches run in order inside the provider's rate limit */
+      const { error } = await runChunk(adapter, options.cleanup, old.slice(i, i + CHUNK), beat);
+      if (error) target.error = `${sender}: unsubscribed, but some old mail stayed (${error})`;
+      if (!(await beat())) break;
+      /* oxlint-enable eslint/no-await-in-loop */
+    }
+  } catch (err) {
+    target.error = `${sender}: unsubscribed, but the old mail stayed (${sanitizeError(err)})`;
+  }
+  return { failed: 0 };
+}
+
 async function runJob(job: JobRow): Promise<void> {
   const { targets } = job;
 
@@ -243,11 +291,14 @@ async function runJob(job: JobRow): Promise<void> {
         at < target.ids.length;
         at = target.done + target.failed
       ) {
-        const ids = target.ids.slice(at, at + CHUNK);
+        const ids = target.ids.slice(at, at + (job.action === "unsubscribe" ? 1 : CHUNK));
         /* oxlint-disable eslint/no-await-in-loop -- a mailbox's batches run in order so progress can resume after a restart */
         try {
           const adapter = await mailboxAdapter(job, target.mailboxId);
-          const { failed, error } = await runChunk(adapter, job.action, ids, () => save());
+          const { failed, error } =
+            job.action === "unsubscribe"
+              ? await leaveSender(adapter, job, target, at, () => save())
+              : await runChunk(adapter, job.action, ids, () => save());
           target.failed += failed;
           target.done += ids.length - failed;
           if (error) target.error = error;
