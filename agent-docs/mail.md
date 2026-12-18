@@ -29,6 +29,11 @@ See also [AGENTS.md](../AGENTS.md), [gateways.md](gateways.md), [mail-ai.md](mai
 
 ## Rules
 
+- **Every Gmail request spends from a per-account budget before it goes out** (`src/mail/providers/gmail-budget.ts` → `BudgetedOAuth2`), priced at Google's published unit costs, because Google refuses a user's requests for a while once their per-minute quota is used up.
+  - The budget refills at a steady rate and holds only a small burst, since Google also refuses short bursts within the minute.
+  - Background work (`inBackground`: scans, bulk jobs, auto-archive) queues and leaves a reserve; requests from people and the assistant take from the bucket directly.
+  - When Google still answers with a quota or rate-limit refusal, the account's bucket is drained so every request on it pauses, and the request retries after a growing wait; after the last wait the error reaches the caller.
+
 ### Sessions and ids
 
 - **Routes use `context.mail.adapter`.** The session already holds the right adapter, aggregate or single ([orpc.md](orpc.md)).

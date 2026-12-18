@@ -58,6 +58,8 @@ Each release's notes are in [`releases/`](../../releases/), listed under Release
 
 - Gmail requests now stay inside Google's per-user quota: each account has a budget priced at Google's published costs, requests wait their turn instead of failing, and background scans and bulk jobs leave room for what you and the assistant do.
 - Outlook mailboxes stopped after the newest 50 messages of a folder; they now load further pages.
+- A long Workspace Assistant turn could fail with "That didn't go through" when it paused for an approval, because the saved state of the run was too large for the database; the state is trimmed so the turn pauses and resumes.
+- Gmail requests are paced so they do not burst past Google's quota, and when Google still refuses one for quota, every request on that account waits and retries instead of failing.
 - An approved assistant action runs at most once, even when the answer is sent again after a reload, a lost connection or a retry, and the assistant cannot create a second workflow with the name of one that exists.
 - A declined assistant action reloaded from history showed as done; it shows as declined or not run.
 - On IMAP mailboxes, deleting, archiving or restoring a message that is no longer in the folder it was listed in now fails with an error. The assistant no longer reports a message as deleted when nothing was moved, such as one it had just archived.
